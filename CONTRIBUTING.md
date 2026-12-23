@@ -20,6 +20,7 @@ npm run lint
 npm test
 npm run test:db      # access rules, checked inside the database
 npm run test:access  # the same rules, attacked over HTTP
+npm run test:contracts  # needs Foundry: https://getfoundry.sh
 ```
 
 CI runs the same checks.

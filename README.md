@@ -18,7 +18,7 @@ behind it, and let your friends decide each week whether you kept it.
 | Telegram and WhatsApp messages, PromptPay in test mode | Written, and forged requests are blocked. Not tested end to end |
 | Weekly vote by friends | Votes are counted, but nothing sends the weekly question yet |
 | Return the stake when you succeed | **Not built** |
-| Stakes held by a smart contract instead of by StakeIt | Next |
+| Smart contract that holds the stake | [Written and tested](docs/contract.md), not audited, not connected to the app yet |
 | Automatic checks with zkTLS | Switched off until they are safe |
 
 ### Where it is going
@@ -76,6 +76,7 @@ Next.js 14 (App Router), TypeScript, Supabase (Postgres and Storage), grammY, Ta
 
 ```
 app/                   pages and API routes
+contracts/             the smart contract that holds a stake, and its tests
 lib/                   database access, webhook checks, the bot
 supabase/migrations/   tables and access rules
 supabase/tests/        tests that run inside the database
