@@ -26,7 +26,7 @@ export const supabase = supabaseUrl && supabaseKey
     })
   : null;
 
-function getClient() {
+export function getClient() {
   if (!supabase) {
     throw new Error('Supabase not configured. Set NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY.');
   }
@@ -641,18 +641,22 @@ export async function uploadProgressPhoto(goalId: string, photo: Buffer, kind: I
   return path;
 }
 
-/** Swaps stored photo paths for links that expire after an hour. */
-async function withSignedPhotos(update: ProgressUpdate): Promise<ProgressUpdate> {
-  if (update.photo_urls.length === 0) return update;
-
-  // Rows from before the bucket was private hold a full public link.
-  const paths = update.photo_urls.map((stored) => stored.split(`/${PHOTO_BUCKET}/`).pop() as string);
+/** Links that expire after an hour, by stored path. A photo that cannot be signed is left out. */
+export async function signPhotos(paths: string[]): Promise<Map<string, string>> {
+  if (paths.length === 0) return new Map();
   const { data, error } = await getClient().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS);
   if (error) {
     console.error('Error signing photo links:', error);
-    return { ...update, photo_urls: [] };
+    return new Map();
   }
-  return { ...update, photo_urls: data.flatMap((link) => (link.signedUrl ? [link.signedUrl] : [])) };
+  return new Map(data.flatMap((link) => (link.path && link.signedUrl ? [[link.path, link.signedUrl] as const] : [])));
+}
+
+async function withSignedPhotos(update: ProgressUpdate): Promise<ProgressUpdate> {
+  // Rows from before the bucket was private hold a full public link.
+  const paths = update.photo_urls.map((stored) => stored.split(`/${PHOTO_BUCKET}/`).pop() as string);
+  const links = await signPhotos(paths);
+  return { ...update, photo_urls: paths.flatMap((path) => links.get(path) ?? []) };
 }
 
 // ============================================================

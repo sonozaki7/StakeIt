@@ -63,6 +63,33 @@ jobs:
       - run: npm ci
       - run: forge fmt --root contracts --check
       - run: npm run test:contracts
+      - name: Check that the app uses the current contract
+        run: npm run abi && git diff --exit-code lib/promise/abi.ts
+
+  browser:
+    name: Whole promises in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: supabase/setup-cli@v1
+        with: { version: 2.20.3 }
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: v1.5.1 }
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Start the demo
+        run: |
+          npm run demo -- --build > demo.log 2>&1 &
+          timeout 600 sh -c 'until grep -q "is ready" demo.log; do sleep 1; done' || { cat demo.log; exit 1; }
+      - run: npm run test:e2e
+      - if: failure()
+        run: tail -200 demo.log
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with: { name: browser-traces, path: test-results }
 
   secrets:
     name: Secret scan

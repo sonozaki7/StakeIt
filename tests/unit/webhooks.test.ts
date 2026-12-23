@@ -5,10 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const omise = vi.hoisted(() => ({ getPaidCharge: vi.fn() }));
 const db = vi.hoisted(() => ({ completePayment: vi.fn() }));
 const bot = vi.hoisted(() => ({ handleTelegramWebhook: vi.fn(), notifyGoalActivated: vi.fn() }));
+const promiseBot = vi.hoisted(() => ({ handleTelegramUpdate: vi.fn() }));
 const whatsapp = vi.hoisted(() => ({ handleWhatsAppMessage: vi.fn() }));
 vi.mock('@/lib/omise', () => omise);
 vi.mock('@/lib/supabase', () => db);
 vi.mock('@/lib/telegram', () => bot);
+vi.mock('@/lib/promise/telegram', () => promiseBot);
 vi.mock('@/lib/whatsapp', () => whatsapp);
 
 import { POST as payments } from '@/app/api/payments/webhook/route';
@@ -24,7 +26,7 @@ const paidEvent = JSON.stringify({
 });
 
 beforeEach(() => {
-  for (const mock of [...Object.values(omise), ...Object.values(db), ...Object.values(bot), ...Object.values(whatsapp)]) {
+  for (const mock of [...Object.values(omise), ...Object.values(db), ...Object.values(bot), ...Object.values(promiseBot), ...Object.values(whatsapp)]) {
     mock.mockReset();
   }
 });
@@ -76,10 +78,22 @@ describe('Telegram webhook', () => {
     vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test');
     vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', 'secret');
     expect((await telegram(post('{}'))).status).toBe(401);
-    expect(bot.handleTelegramWebhook).not.toHaveBeenCalled();
+    expect(promiseBot.handleTelegramUpdate).not.toHaveBeenCalled();
 
-    bot.handleTelegramWebhook.mockResolvedValue(new Response(null, { status: 200 }));
+    promiseBot.handleTelegramUpdate.mockResolvedValue(new Response(null, { status: 200 }));
     expect((await telegram(post('{}', { 'x-telegram-bot-api-secret-token': 'secret' }))).status).toBe(200);
+    expect(promiseBot.handleTelegramUpdate).toHaveBeenCalledOnce();
+    expect(bot.handleTelegramWebhook).not.toHaveBeenCalled();
+  });
+
+  it('runs the old baht bot only when asked to', async () => {
+    vi.stubEnv('TELEGRAM_BOT_TOKEN', 'test');
+    vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', 'secret');
+    vi.stubEnv('LEGACY_BAHT_BOT', '1');
+    bot.handleTelegramWebhook.mockResolvedValue(new Response(null, { status: 200 }));
+    await telegram(post('{}', { 'x-telegram-bot-api-secret-token': 'secret' }));
+    expect(bot.handleTelegramWebhook).toHaveBeenCalledOnce();
+    expect(promiseBot.handleTelegramUpdate).not.toHaveBeenCalled();
   });
 
   it('stays closed when no secret is set', async () => {
