@@ -1,4 +1,4 @@
-import { BaseError, ContractFunctionRevertedError, encodeErrorResult, type WalletClient } from 'viem';
+import { BaseError, ContractFunctionRevertedError, encodeErrorResult, parseAbi, type WalletClient } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -85,9 +85,12 @@ describe('payout', () => {
 
   it('also waits when one vote failed for a reason we do not know', async () => {
     store.listVotes.mockResolvedValue([vote('a'), vote('b')]);
-    chain.relayVotes.mockImplementation(refuse('b', refusedWith()));
-    expect(await runWorker()).toMatchObject({ failed: 1 });
-    expect(sizes()).toEqual([2, 1, 1]);
+    const text = encodeErrorResult({ abi: parseAbi(['error Error(string)']), args: ['node trouble'] });
+    for (const reason of [refusedWith(), refusedWith(text)]) {
+      chain.relayVotes.mockReset().mockImplementation(refuse('b', reason));
+      expect(await runWorker()).toMatchObject({ failed: 1 });
+      expect(sizes()).toEqual([2, 1, 1]);
+    }
     expect(chain.relaySettle).not.toHaveBeenCalled();
   });
 

@@ -17,7 +17,7 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 import { stakeItAbi } from './abi';
 import { getChain, getContractAddress, IS_DEMO, PUBLIC_RPC_URL } from './config';
-import { prepareSettle, refusal } from './settle';
+import { isHopelessVote, prepareSettle, refusal } from './settle';
 import type { ContractTerms } from './terms';
 import type { PromiseView } from './types';
 
@@ -86,7 +86,7 @@ export async function lockStake(
 
 const VOTES_PER_TRANSACTION = 40;
 
-/** Sends all votes that the contract does not have yet. Votes that it refuses are left out. */
+/** Sends all votes that the contract does not have yet. Only votes that it can never accept are left out. */
 export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promise<void> {
   const votes = promise.votes
     .filter((vote) => !vote.delivered)
@@ -114,8 +114,18 @@ export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promis
       await prepare(batch);
     } catch (error) {
       if (!refusal(error)) throw error;
-      const good = await Promise.all(batch.map((vote) => prepare([vote]).then(() => true, () => false)));
-      batch = batch.filter((_, n) => good[n]);
+      const hopeless = await Promise.all(
+        batch.map((vote) =>
+          prepare([vote]).then(
+            () => false,
+            (voteError) => {
+              if (isHopelessVote(voteError)) return true;
+              throw voteError;
+            }
+          )
+        )
+      );
+      batch = batch.filter((_, n) => !hopeless[n]);
     }
     if (batch.length > 0) await confirm(await wallet.writeContract(await prepare(batch)));
   }

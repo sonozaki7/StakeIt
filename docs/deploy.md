@@ -58,7 +58,7 @@ curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.example/api/worker
 In the last 15 minutes of voting, votes go to the contract at once instead of waiting for the worker.
 
 If a Telegram message fails, the worker tries it again: an invitation or a result for a day, and a question until the next
-week ends.
+round ends.
 
 If it stops, no stake is lost. The promise page shows buttons to deliver votes and trigger the payout from any wallet.
 

@@ -1,5 +1,6 @@
 // Whole promises from start to finish, in real browsers, on the local demo.
 // Each person gets a separate browser, so nobody shares a key by accident.
+import { execFileSync } from 'node:child_process';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createPublicClient, http } from 'viem';
 
@@ -114,4 +115,55 @@ test('a private link moves a vote to another device, and strangers cannot vote',
   await stranger.goto(path);
   await expect(stranger.getByText('says kept')).toBeVisible();
   await expect(stranger.getByRole('button', { name: /kept|missed|Lock|Add proof/ })).toHaveCount(0);
+});
+
+test.describe('without the worker', () => {
+  // Somebody else has the relayer, so nothing is delivered or paid out by itself.
+  const holdWorker = (until: 'infinity' | '-infinity'): void => {
+    const query = `update public.relayer_claim set holder = gen_random_uuid(), until = '${until}' where only_row`;
+    execFileSync('docker', ['exec', 'supabase_db_stakeit', 'psql', '-U', 'postgres', '-qc', query]);
+  };
+  test.afterEach(() => holdWorker('-infinity'));
+
+  test('anyone can send the votes and pay out from the page', async ({ page, browser }) => {
+    await makePromise(page, 'stretch every day', 1, 0);
+    const ana = await join(browser, page, 'Ana');
+    await lock(page);
+    holdWorker('infinity');
+    await skip(page, 'Skip to the end of week 1');
+    await vote(ana, 1, false);
+    await page.getByRole('button', { name: 'Send 1 vote' }).click();
+    await expect(page.getByText('week 1: missed')).toBeAttached();
+    await skip(page, 'Skip to the end of voting');
+    await page.getByRole('button', { name: 'Pay out the stake' }).click();
+    await expect(page.getByText('Mina broke the promise. The stake is burned.')).toBeVisible();
+  });
+
+  test('a payout does not skip a vote that the page has not seen yet', async ({ page, browser }) => {
+    await makePromise(page, 'cook at home', 1, 0);
+    const ana = await join(browser, page, 'Ana');
+    await lock(page);
+    await skip(page, 'Skip to the end of week 1');
+    holdWorker('infinity');
+    await skip(page, 'Skip to the end of voting');
+    await skip(page, /^Skip \d+ days$/);
+    const payOut = page.getByRole('button', { name: 'Pay out the stake' });
+    await expect(payOut).toBeVisible();
+
+    // Keep showing the page as it is now, while Ana votes.
+    const path = `**/api/promises/${new URL(page.url()).pathname.split('/')[2]}`;
+    const before = await page.waitForResponse(path).then((response) => response.text());
+    await page.route(path, (route) => route.fulfill({ contentType: 'application/json', body: before }));
+    const sent = ana.waitForRequest('**/votes');
+    await ana.getByRole('button', { name: 'No, missed' }).click();
+    await sent;
+    await expect
+      .poll(async () => (await (await page.request.get(new URL(page.url()).pathname.replace('/p/', '/api/promises/'))).json()).promise.votes.length)
+      .toBe(1);
+    await expect(page.getByRole('button', { name: /^Send/ })).toHaveCount(0);
+
+    await page.unroute(path);
+    await payOut.click();
+    await expect(page.getByText('Mina broke the promise. The stake is burned.')).toBeVisible({ timeout: 20_000 });
+  });
 });

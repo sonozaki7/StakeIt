@@ -466,12 +466,18 @@ function Facts({ promise, amount, unit }: { promise: PromiseView; amount: string
   );
 }
 
-/** Nothing here needs our server: any wallet may deliver the votes or trigger the payout. */
+/** How many votes the contract does not have yet, but would still count. */
+function lateVotes({ chain, votes }: PromiseView): number {
+  if (!chain || chain.settled || (chain.now >= chain.votingEndsAt && chain.outcome !== 'undecided')) return 0;
+  return votes.filter((vote) => !vote.delivered).length;
+}
+
+/** The contract lets any wallet deliver the votes or trigger the payout. */
 function DoItYourself({ promise, busy, run }: { promise: PromiseView; busy: string; run: Run }): React.ReactElement | null {
   const { chain, commitmentId } = promise;
   if (!chain || !commitmentId || chain.settled) return null;
-  const late = promise.votes.filter((vote) => !vote.delivered).length;
-  const canDeliver = late > 0 && (chain.now < chain.votingEndsAt || chain.outcome === 'undecided');
+  const late = lateVotes(promise);
+  const canDeliver = late > 0;
   const canSettle = chain.now >= chain.releaseTime;
   if (!canDeliver && !canSettle) return null;
 
@@ -498,8 +504,9 @@ function DoItYourself({ promise, busy, run }: { promise: PromiseView; busy: stri
             onClick={() =>
               void run('settle', async () => {
                 const wallet = await connectWallet();
-                // Paying out ends the voting, so votes that are still here go first.
-                if (canDeliver) await deliverVotes(wallet, promise);
+                // Paying out ends the voting, so votes that are still here go first, even one from a second ago.
+                const fresh = await fetchPromise(promise.id);
+                if (lateVotes(fresh) > 0) await deliverVotes(wallet, fresh);
                 await settle(wallet, commitmentId);
               })
             }

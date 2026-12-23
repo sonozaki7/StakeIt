@@ -10,7 +10,7 @@ import {
   type DeliverableVote,
   type OnChain,
 } from './chain';
-import { refusal } from './settle';
+import { isHopelessVote, refusal } from './settle';
 import {
   claimRelayer,
   listNewInvites,
@@ -73,16 +73,14 @@ async function deliver(relayer: WalletClient, votes: DeliverableVote[], turn: Tu
   try {
     hash = await relayVotes(relayer, votes);
   } catch (error) {
-    const reason = refusal(error);
-    if (!reason) throw error;
+    if (!refusal(error)) throw error;
     if (votes.length > 1) {
       // One bad vote must not block the others. Halving finds it quickly.
       const half = Math.ceil(votes.length / 2);
       return (await deliver(relayer, votes.slice(0, half), turn)) + (await deliver(relayer, votes.slice(half), turn));
     }
-    // Some networks report their own trouble as a refusal without a reason.
-    if (reason === 'unknown') throw error;
-    console.error(`The contract does not accept a vote for commitment ${votes[0].commitmentId}: ${reason}`);
+    if (!isHopelessVote(error)) throw error;
+    console.error(`The contract does not accept a vote for commitment ${votes[0].commitmentId}: ${refusal(error)}`);
     return 0;
   }
   // From here on, do not send these votes again: the transaction may only be slow.

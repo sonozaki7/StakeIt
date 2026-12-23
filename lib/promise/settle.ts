@@ -7,6 +7,14 @@ export function refusal(error: unknown): string | null {
   return revert instanceof ContractFunctionRevertedError ? revert.data?.errorName ?? 'unknown' : null;
 }
 
+const NEVER_ACCEPTED = ['BadSignature', 'NotAReferee', 'InvalidTerms', 'UnknownCommitment'];
+
+/**
+ * True only if the contract will never accept this vote. Anything else, such as a
+ * network problem, must stop what we are doing: a payout now could ignore a good vote.
+ */
+export const isHopelessVote = (error: unknown): boolean => NEVER_ACCEPTED.includes(refusal(error) ?? '');
+
 /**
  * Prepares the payout. If the chosen address refuses the stake, this prepares
  * the way out instead, which the contract allows 180 days after voting closes.
