@@ -1,4 +1,5 @@
 import { NextRequest } from 'next/server';
+import twilio from 'twilio';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const omise = vi.hoisted(() => ({ getPaidCharge: vi.fn() }));
@@ -46,6 +47,14 @@ describe('payments webhook', () => {
     expect(bot.notifyGoalActivated).toHaveBeenCalledOnce();
   });
 
+  it('announces nothing when the goal was already started', async () => {
+    vi.stubEnv('OMISE_SECRET_KEY', 'test');
+    omise.getPaidCharge.mockResolvedValue({ chargeId: 'chrg_test_1', amountThb: 500 });
+    db.completePayment.mockResolvedValue(null);
+    expect((await payments(post(paidEvent))).status).toBe(200);
+    expect(bot.notifyGoalActivated).not.toHaveBeenCalled();
+  });
+
   it('asks for a retry when Omise cannot be reached', async () => {
     vi.stubEnv('OMISE_SECRET_KEY', 'test');
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -86,6 +95,17 @@ it('WhatsApp webhook stops unsigned messages', async () => {
   const form = new URLSearchParams({ From: 'whatsapp:+10000000000', Body: 'status' });
   expect((await whatsappHook(post(form))).status).toBe(401);
   expect(whatsapp.handleWhatsAppMessage).not.toHaveBeenCalled();
+});
+
+it('WhatsApp webhook accepts a message that Twilio signed', async () => {
+  vi.stubEnv('TWILIO_AUTH_TOKEN', 'test');
+  vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://example.com');
+  whatsapp.handleWhatsAppMessage.mockResolvedValue('ok');
+  const fields = { From: 'whatsapp:+10000000000', Body: 'status' };
+  const signature = twilio.getExpectedTwilioSignature('test', 'https://example.com/api/whatsapp/webhook', fields);
+  const response = await whatsappHook(post(new URLSearchParams(fields), { 'x-twilio-signature': signature }));
+  expect(response.status).toBe(200);
+  expect(whatsapp.handleWhatsAppMessage).toHaveBeenCalledOnce();
 });
 
 it('zkTLS callback is switched off', async () => {

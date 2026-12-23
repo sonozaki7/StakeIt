@@ -47,10 +47,24 @@ grant select, insert, update, delete on all tables in schema public to service_r
 alter default privileges in schema public revoke all on tables from anon, authenticated;
 alter default privileges in schema public revoke all on sequences from anon, authenticated;
 alter default privileges in schema public revoke execute on functions from anon, authenticated;
+-- Postgres lets everyone call a new function by default. That default is global,
+-- so it can only be removed globally: "in schema public" would do nothing here.
+alter default privileges revoke execute on functions from public;
 
 -- Proves that a web request comes from the person who made the goal. Only a
 -- SHA-256 hash is stored.
 alter table public.goals add column if not exists owner_token_hash text;
+
+-- Without a WhatsApp profile name, the phone number was saved as the name, and
+-- names are shown to anyone who has the goal link.
+update public.goals set user_name = 'WhatsApp user' where user_name like 'whatsapp:%';
+update public.referees set user_name = 'WhatsApp user' where user_name like 'whatsapp:%';
+
+-- Automatic checks are switched off, so friends vote on these goals instead.
+-- Otherwise they could never finish a week.
+update public.goals
+set verification_type = 'manual', reclaim_provider_id = null, reclaim_provider_name = null
+where verification_type = 'zktls';
 
 -- One charge can start one goal, and one proof can count once.
 create unique index if not exists payments_omise_charge_id_key on public.payments (omise_charge_id);

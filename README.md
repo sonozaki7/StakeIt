@@ -59,6 +59,17 @@ curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
 
 </details>
 
+<details>
+<summary>Connect Omise test payments</summary>
+
+A goal starts only after Omise reports the payment, so it needs to reach your app at a public https address.
+
+1. Put your **test** keys in `.env.local`.
+2. In the Omise test dashboard, set the webhook to `https://your-address/api/payments/webhook`.
+3. Create a goal, then mark its charge as successful in the dashboard.
+
+</details>
+
 ## How it is built
 
 Next.js 14 (App Router), TypeScript, Supabase (Postgres and Storage), grammY, Tailwind CSS and Zod.

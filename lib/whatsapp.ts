@@ -155,10 +155,10 @@ export async function handleWhatsAppMessage(
       return await handleStatus(from);
 
     case 'commit':
-      return await handleCommit(from, profileName || from, parsed);
+      return await handleCommit(from, profileName || 'WhatsApp user', parsed);
 
     case 'vote':
-      return await handleVote(from, profileName || from, parsed);
+      return await handleVote(from, profileName || 'WhatsApp user', parsed);
 
     default:
       return getHelpText();
