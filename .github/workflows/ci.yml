@@ -50,6 +50,20 @@ jobs:
       - name: Attack it over HTTP with the anon key
         run: npm run test:access
 
+  contracts:
+    name: Contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: foundry-rs/foundry-toolchain@v1
+        with: { version: v1.5.1 }
+      - run: npm ci
+      - run: forge fmt --root contracts --check
+      - run: npm run test:contracts
+
   secrets:
     name: Secret scan
     runs-on: ubuntu-latest
