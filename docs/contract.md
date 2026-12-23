@@ -34,7 +34,7 @@ runs on a local chain or on Base Sepolia, a test network where the coins have no
 - **Friends go silent.** Silence never costs you the stake. Late votes still count while there is no result and the
   stake has not been paid back. From 30 days after voting closes, whichever comes first wins: a deciding vote or the payout.
 - **The destination refuses the payment.** Anyone can try again. After 180 days the stake can be burned instead, if the
-  destination still refuses it when offered 5 million gas. It never comes back to you, so picking a broken address is not
+  destination still refuses it when offered at least 5 million gas. It never comes back to you, so picking a broken address is not
   a way out.
 - **Your own wallet cannot receive ETH.** You can send your returned stake to another address.
 

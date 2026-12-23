@@ -295,6 +295,18 @@ contract StakeItTest is Base {
         }
     }
 
+    /// Found in review: skipping outdated votes used to hide these mistakes.
+    function test_ImpossibleVotesFailEvenIfOutdated() public {
+        uint256 id = commit(terms());
+        vm.warp(block.timestamp + 7 days);
+        StakeIt.SignedVote memory outOfRange = signed(0, id, 99, true, 0);
+        vm.expectRevert(StakeIt.InvalidTerms.selector);
+        this.callDeliver(outOfRange);
+        StakeIt.SignedVote memory early = signed(0, id, 1, true, 0);
+        vm.expectRevert(StakeIt.PeriodNotOver.selector);
+        this.callDeliver(early);
+    }
+
     function test_RevisionsFromTheFutureAreRefused() public {
         uint256 id = commit(terms());
         vm.warp(block.timestamp + 7 days);
