@@ -5,7 +5,6 @@ import {
   http,
   UserRejectedRequestError,
   BaseError,
-  ContractFunctionRevertedError,
   InsufficientFundsError,
   type Account,
   type Address,
@@ -18,6 +17,7 @@ import {
 import { mnemonicToAccount } from 'viem/accounts';
 import { stakeItAbi } from './abi';
 import { getChain, getContractAddress, IS_DEMO, PUBLIC_RPC_URL } from './config';
+import { prepareSettle, refusal } from './settle';
 import type { ContractTerms } from './terms';
 import type { PromiseView } from './types';
 
@@ -105,13 +105,8 @@ export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promis
 }
 
 export async function settle(wallet: Wallet, commitmentId: string): Promise<Hex> {
-  const { request } = await reader().simulateContract({
-    ...contract(),
-    functionName: 'settle',
-    args: [BigInt(commitmentId)],
-    account: wallet.account,
-  });
-  return confirm(await wallet.writeContract(request));
+  const request = await prepareSettle(reader(), getContractAddress(), wallet.account, BigInt(commitmentId));
+  return confirm(await wallet.writeContract(request as Parameters<Wallet['writeContract']>[0]));
 }
 
 const REASONS: Record<string, string> = {
@@ -121,7 +116,13 @@ const REASONS: Record<string, string> = {
   AlreadySettled: 'This promise is already paid out.',
   TooEarly: 'It is too early for that.',
   VotingClosed: 'Voting is closed.',
-  PaymentFailed: 'The receiving address refused the payment.',
+  PaymentFailed: 'The receiving address refused the payment. If it still does 180 days after voting closed, a stake that was lost can be burned.',
+  InvalidTerms: 'The contract does not allow these terms.',
+  BadSignature: 'One of the votes has a signature that does not match.',
+  NotAReferee: 'One of the votes is not from a judge.',
+  PeriodNotOver: 'One of the votes is too early.',
+  RevisionInFuture: 'One of the votes comes from a device with the wrong date.',
+  NotEnoughGas: 'Your wallet offered too little gas. Raise the gas limit to 6 million and try again.',
 };
 
 /** Turns wallet and contract errors into something a person can act on. */
@@ -129,10 +130,8 @@ export function explainError(error: unknown): string {
   if (error instanceof BaseError) {
     if (error.walk((e) => e instanceof UserRejectedRequestError)) return 'You cancelled it in your wallet.';
     if (error.walk((e) => e instanceof InsufficientFundsError)) return 'Your wallet does not have enough test ETH.';
-    const revert = error.walk((e) => e instanceof ContractFunctionRevertedError);
-    if (revert instanceof ContractFunctionRevertedError) {
-      return REASONS[revert.data?.errorName ?? ''] ?? 'The contract refused this.';
-    }
+    const reason = refusal(error);
+    if (reason) return REASONS[reason] ?? 'The contract refused this.';
     return error.shortMessage;
   }
   return error instanceof Error ? error.message : 'Something went wrong. Please try again.';

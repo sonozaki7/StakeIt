@@ -65,17 +65,17 @@ it('keeps exactly the judges in the contract when others join at the same moment
       store.markLocked(id, BigInt(round), tx, [judge(1)]),
       ...[2, 3, 4, 5].map((n) => store.addFriend(id, judge(n), 'Late')),
     ]);
-    expect(linked).toBe(true);
+    expect(linked).toBe('locked');
     for (const result of joins) expect(['joined', 'locked']).toContain(result);
     expect(await names(id)).toEqual([judge(1)]);
   }
-});
+}, 60_000);
 
 it('cannot change the judges after the lock, or lock twice', async () => {
   const id = await newPromise();
   await store.addFriend(id, judge(1), 'Ana');
-  expect(await store.markLocked(id, 100n, tx, [judge(1)])).toBe(true);
-  expect(await store.markLocked(id, 101n, tx, [judge(1)])).toBe(false);
+  expect(await store.markLocked(id, 100n, tx, [judge(1)])).toBe('locked');
+  expect(await store.markLocked(id, 101n, tx, [judge(1)])).toBe('already-locked');
   expect(await store.addFriend(id, judge(2), 'Late')).toBe('locked');
   expect(await store.removeFriend(id, judge(1))).toBe(false);
   expect(await names(id)).toEqual([judge(1)]);
@@ -84,8 +84,20 @@ it('cannot change the judges after the lock, or lock twice', async () => {
 it('does not link a stake whose judge was removed, and leaves the others alone', async () => {
   const id = await newPromise();
   await store.addFriend(id, judge(1), 'Ana');
-  await expect(store.markLocked(id, 200n, tx, [judge(1), judge(9)])).rejects.toMatchObject({ code: 'SI002' });
+  expect(await store.markLocked(id, 200n, tx, [judge(1), judge(9)])).toBe('judge-missing');
   await store.addFriend(id, judge(2), 'Ben');
   expect(await names(id)).toEqual([judge(1), judge(2)]);
   expect((await store.findPromise(id))?.locked_at).toBeNull();
+});
+
+it('lets one process at a time use the relayer', async () => {
+  const names = Array.from({ length: 8 }, () => crypto.randomUUID());
+  const claims = await Promise.all(names.map((name) => store.claimRelayer(name, 60)));
+  expect(claims.filter(Boolean)).toHaveLength(1);
+  const holder = names[claims.indexOf(true)];
+  expect(await store.claimRelayer(holder, 60)).toBe(true);
+  await store.claimRelayer(holder, 0);
+  const next = crypto.randomUUID();
+  expect(await store.claimRelayer(next, 60)).toBe(true);
+  await store.claimRelayer(next, 0);
 });

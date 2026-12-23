@@ -118,6 +118,8 @@ create table public.promise_votes (
     address text not null,
     kept boolean not null,
     revision bigint not null check (revision > 0),
+    -- Each change can cost the relayer a fee, so the number is limited.
+    changes smallint not null default 0 check (changes between 0 and 10),
     signature text not null,
     signed_at timestamptz not null default now(),
     primary key (promise_id, period, address),
@@ -146,25 +148,56 @@ create table public.promise_messages (
 );
 
 -- Keeps the newest version of a vote, even when two arrive at once.
+-- Returns 'saved', 'older' (a newer one is already here) or 'limit' (changed too often).
 create function public.save_vote(
     p_promise_id uuid, p_period smallint, p_address text, p_kept boolean, p_revision bigint, p_signature text
 )
-returns boolean
-language sql
+returns text
+language plpgsql
 set search_path = ''
 as $$
-    with saved as (
-        insert into public.promise_votes as v (promise_id, period, address, kept, revision, signature)
-        values (p_promise_id, p_period, p_address, p_kept, p_revision, p_signature)
-        on conflict (promise_id, period, address) do update
-            set kept = excluded.kept,
-                revision = excluded.revision,
-                signature = excluded.signature,
-                signed_at = now()
-            where excluded.revision > v.revision
-        returning 1
-    )
-    select exists (select 1 from saved);
+begin
+    insert into public.promise_votes as v (promise_id, period, address, kept, revision, signature)
+    values (p_promise_id, p_period, p_address, p_kept, p_revision, p_signature)
+    on conflict (promise_id, period, address) do update
+        set kept = excluded.kept,
+            revision = excluded.revision,
+            signature = excluded.signature,
+            changes = v.changes + 1,
+            signed_at = now()
+        where excluded.revision > v.revision and v.changes < 10;
+    if found then
+        return 'saved';
+    end if;
+
+    return (
+        select case when v.revision >= p_revision then 'older' else 'limit' end
+        from public.promise_votes as v
+        where v.promise_id = p_promise_id and v.period = p_period and v.address = p_address
+    );
+end;
+$$;
+
+-- The relayer sends one transaction at a time, so only one server process may use
+-- it at once. A claim ends by itself, in case that process stops halfway.
+create table public.relayer_claim (
+    only_row boolean primary key default true check (only_row),
+    holder uuid,
+    until timestamptz not null default '-infinity'
+);
+insert into public.relayer_claim default values;
+
+create function public.claim_relayer(p_holder uuid, p_seconds integer)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+    update public.relayer_claim
+    set holder = p_holder, until = now() + make_interval(secs => p_seconds)
+    where until <= now() or holder = p_holder;
+    return found;
+end;
 $$;
 
 -- New functions can be called by everyone unless we say otherwise.
@@ -172,6 +205,8 @@ revoke all on function public.save_vote(uuid, smallint, text, boolean, bigint, t
 revoke all on function public.lock_promise(uuid, integer, text, bigint, text, text[]) from public, anon, authenticated;
 revoke all on function public.keep_judges_after_lock() from public, anon, authenticated;
 grant execute on function public.lock_promise(uuid, integer, text, bigint, text, text[]) to service_role;
+revoke all on function public.claim_relayer(uuid, integer) from public, anon, authenticated;
+grant execute on function public.claim_relayer(uuid, integer) to service_role;
 grant execute on function public.save_vote(uuid, smallint, text, boolean, bigint, text) to service_role;
 
 alter table public.promises enable row level security;
@@ -179,9 +214,12 @@ alter table public.promise_friends enable row level security;
 alter table public.promise_votes enable row level security;
 alter table public.promise_evidence enable row level security;
 alter table public.promise_messages enable row level security;
+alter table public.relayer_claim enable row level security;
 
-revoke all on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages
+revoke all on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages,
+        public.relayer_claim
     from anon, authenticated;
 grant select, insert, update, delete
-    on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages
+    on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages,
+        public.relayer_claim
     to service_role;

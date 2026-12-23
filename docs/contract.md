@@ -29,8 +29,9 @@ runs on a local chain or on Base Sepolia, a test network where the coins have no
 
 ## When things go wrong
 
-- **Our server disappears.** Nothing depends on it. Signed votes can be delivered by anyone, and a friend with a wallet can
-  vote directly.
+- **Our server disappears.** The stake is safe, and anyone can trigger the payout. But friends sign their votes on our
+  page, so votes that were not delivered yet are lost with it, and new ones are not possible. If that leaves no result, the whole stake goes
+  back to you.
 - **Friends go silent.** Silence never costs you the stake. Late votes still count while there is no result and the
   stake has not been paid back. From 30 days after voting closes, whichever comes first wins: a deciding vote or the payout.
 - **The destination refuses the payment.** Anyone can try again. After 180 days the stake can be burned instead, if the
@@ -46,7 +47,8 @@ runs on a local chain or on Base Sepolia, a test network where the coins have no
   person. Check the destination before you lock.
 - **If you lose your wallet, a returned stake is lost with it.** Nobody can recover it for you.
 - **The destination is only an address.** The contract does not know whether it belongs to a real charity.
-- **Votes, amounts and addresses are public.** The text of your goal is not: only a hash is stored.
+- **Votes, amounts and addresses are public.** The text of your goal is not on the chain, only a hash
+  of it. The app keeps the text, and anyone with the promise's link can read it.
 - **A stake is capped** at the limit set when the contract was deployed.
 - Rules on stakes, custody and crypto differ between countries. This page explains how the code works. It is not legal
   advice.

@@ -1,7 +1,7 @@
 import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getAddress, isAddress, zeroAddress } from 'viem';
+import { getAddress, isAddress, zeroAddress, type Hex } from 'viem';
 import { isGoalOwner } from '@/lib/webhook-auth';
 import { getChain, getContractAddress } from './config';
 import { findPromise, type PromiseRow } from './store';
@@ -19,7 +19,20 @@ export const addressSchema = z
   .string()
   .refine((value) => isAddress(value, { strict: false }) && value !== zeroAddress, 'Not an address')
   .transform((value) => getAddress(value));
-export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform((value) => value as `0x${string}`);
+export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform((value) => value as Hex);
+// The contract accepts only the standard form of a signature: a low "s", and 27 or 28 at the end.
+const HALF_ORDER = 0x7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0n;
+
+/**
+ * Checks a signature as strictly as the contract does, so that every vote we
+ * save can be delivered. `check` is allowed to throw on nonsense.
+ */
+export async function isSignedBy(signature: Hex, check: () => Promise<boolean>): Promise<boolean> {
+  const s = BigInt(`0x${signature.slice(66, 130)}`);
+  if (s === 0n || s > HALF_ORDER || !/(1b|1c)$/i.test(signature)) return false;
+  return check().catch(() => false);
+}
+
 export const nameSchema = z.string().trim().min(1).max(40);
 
 export async function readJson<T extends z.ZodType>(request: NextRequest, schema: T): Promise<z.infer<T>> {

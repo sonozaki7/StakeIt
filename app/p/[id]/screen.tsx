@@ -82,8 +82,7 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
   const { busy, error, run } = useAction(refresh);
 
   useEffect(() => {
-    importJudgeKeyFromLink(id);
-    setJudgeKey(loadJudgeKey(id));
+    setJudgeKey(importJudgeKeyFromLink(id) ?? loadJudgeKey(id));
     void refresh();
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') void refresh();
@@ -288,7 +287,9 @@ function Periods({
   const vote = (period: number, kept: boolean): Promise<void> =>
     run(`vote-${period}`, async () => {
       if (!judge) return;
-      const revision = Date.now();
+      // Always newer than the last vote, even if this device's clock is behind.
+      const last = promise.votes.find((v) => v.period === period && v.address.toLowerCase() === judge.address.toLowerCase());
+      const revision = Math.max(Date.now(), Number(last?.revision ?? 0) + 1);
       const signature = await judge.signTypedData(
         voteTypedData({
           commitmentId: BigInt(promise.commitmentId as string),

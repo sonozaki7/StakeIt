@@ -4,6 +4,7 @@ import {
   createWalletClient,
   http,
   parseEventLogs,
+  type Account,
   type Address,
   type Hex,
   type PublicClient,
@@ -12,6 +13,7 @@ import {
 import { privateKeyToAccount } from 'viem/accounts';
 import { stakeItAbi } from './abi';
 import { getChain, getContractAddress, PUBLIC_RPC_URL } from './config';
+import { prepareSettle } from './settle';
 import type { ContractTerms } from './terms';
 
 const transport = () =>
@@ -31,9 +33,9 @@ export function getPublicClient(): PublicClient {
  * Pays the network fee for delivering votes and payouts. This account has no
  * special rights in the contract: it can only do what anyone else can.
  *
- * It sends one transaction at a time, and asks the network for each number. A
- * local counter would leave a gap, and block everything after it, if two copies
- * of the worker ran at once.
+ * It sends one transaction at a time (see claimRelayer), and asks the network for
+ * each number. A local counter would leave a gap, and block everything after it,
+ * if a transaction was never sent.
  */
 export function getRelayer(): WalletClient | null {
   const key = process.env.RELAYER_PRIVATE_KEY;
@@ -144,11 +146,6 @@ export async function relayVotes(relayer: WalletClient, votes: DeliverableVote[]
 }
 
 export async function relaySettle(relayer: WalletClient, id: bigint): Promise<Hex> {
-  const { request } = await getPublicClient().simulateContract({
-    ...contract(),
-    functionName: 'settle',
-    args: [id],
-    account: relayer.account,
-  });
-  return relayer.writeContract(request);
+  const request = await prepareSettle(getPublicClient(), getContractAddress(), relayer.account as Account, id);
+  return relayer.writeContract(request as Parameters<WalletClient['writeContract']>[0]);
 }

@@ -54,13 +54,17 @@ export function privateVotingLink(id: string, key: Hex): string {
   return `${window.location.origin}/p/${id}#judge=${key}`;
 }
 
-/** Opening a private voting link moves the key into this browser and out of the address bar. */
-export function importJudgeKeyFromLink(id: string): void {
+/**
+ * Opening a private voting link moves the key into this browser and out of the
+ * address bar. If the browser keeps no data, the key works until the page is closed.
+ */
+export function importJudgeKeyFromLink(id: string): Hex | null {
   const match = window.location.hash.match(/^#judge=(0x[0-9a-f]{64})$/i);
-  if (!match) return;
+  if (!match) return null;
   if (saveJudgeKey(id, match[1] as Hex)) {
     window.history.replaceState(null, '', window.location.pathname + window.location.search);
   }
+  return match[1] as Hex;
 }
 
 /** Shrinks a photo and drops its hidden data, such as where it was taken. */

@@ -17,10 +17,19 @@ const WALLET_KEY = `0x${randomBytes(32).toString('hex')}`;
 
 const children = [];
 let stopping = false;
+let startedDatabase = false;
 function stop(code) {
   if (stopping) return;
   stopping = true;
   for (const child of children) child.kill();
+  if (startedDatabase) {
+    console.log('\nStopping the database. Your demo data is kept for next time.');
+    try {
+      execFileSync('supabase', ['stop'], { stdio: 'ignore' });
+    } catch {
+      console.error('It did not stop. Run: npx supabase stop');
+    }
+  }
   process.exit(code);
 }
 process.on('SIGINT', () => stop(0));
@@ -92,6 +101,11 @@ try {
 if (await rpc('eth_chainId')) fail(`Something is already running on port ${RPC_PORT}. Stop it, or set RPC_PORT.`);
 
 console.log('1/3 Starting a database. The first time, this downloads a few large images.');
+try {
+  execFileSync('supabase', ['status'], { stdio: 'ignore' }); // It was already running, so leave it running at the end.
+} catch {
+  startedDatabase = true;
+}
 run('Starting the database', 'npm', ['run', '-s', 'db:start']);
 run('Creating the tables', 'supabase', ['migration', 'up', '--local']);
 const keys = supabaseKeys();
@@ -130,7 +144,9 @@ const env = {
 };
 const production = process.argv.includes('--build');
 if (production) run('Building the app', 'npx', ['next', 'build'], { env });
-start('The app', 'npx', ['next', production ? 'start' : 'dev', '-p', PORT], { env });
+// Only this computer can open it: the demo has a public test wallet and a clock that anyone could move.
+const next = join('node_modules', 'next', 'dist', 'bin', 'next');
+start('The app', process.execPath, [next, production ? 'start' : 'dev', '-H', '127.0.0.1', '-p', PORT], { env });
 
 // Next.js builds a page when it is first opened. Do that now, so nobody has to wait later.
 const open = (path) => fetch(baseUrl + path).catch(() => null);

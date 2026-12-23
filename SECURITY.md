@@ -14,7 +14,10 @@ Tell us what an attacker could do, and the steps to repeat it. Only test against
 - **Stakes:** the contract holds them and has no owner. [docs/contract.md](docs/contract.md) lists what nobody can do, and
   what the contract cannot prevent.
 - **Votes:** each friend's browser makes its own key, and the contract checks every signature. The server never sees the
-  key, so it can delay a vote but not change or invent one. If it delays, anyone can deliver the votes themselves.
+  key, so it can delay or lose a vote but not change or invent one. The promise page lets anyone deliver votes themselves.
+- **The website's own code** is trusted. Whoever runs a copy could serve a changed page that steals judges' keys, or that
+  changes the terms you are about to lock. Once a stake is locked, it can only go back to its owner or to the destination in
+  the contract.
 - **The relayer** pays network fees. Whoever steals its key gets its test coins and nothing else.
 - **Database:** only the server can reach it, with the Supabase service role key. The public roles have no policies and
   no table privileges. [`supabase/tests/access_test.sql`](supabase/tests/access_test.sql) checks this for every table,
@@ -31,5 +34,10 @@ Tell us what an attacker could do, and the steps to repeat it. Only test against
 - **A judge's key lives in one browser.** Clearing its data loses the vote, unless they saved their private link. If too
   few judges can vote, the stake goes back to its owner after 30 days.
 - **The owner's token lives in one browser too.** Without it nobody can post more proof, but the stake is safe.
+- **Somebody could use up the relayer's test coins** by making many promises and voting on them. Each vote can only be changed
+  10 times, and the page lets any wallet deliver votes if the relayer is empty. Keep little in it.
+- **A stuck transaction blocks the relayer.** It does not raise the fee of a slow transaction by itself.
 - There is no rate limiting. Add it at your host before you open an instance to the public.
+- The demo's database listens on your whole network, with the public default keys of the Supabase CLI. Don't put anything
+  private in it.
 - Next.js 14 no longer gets security fixes. The image optimizer, where the worst holes are, is switched off.

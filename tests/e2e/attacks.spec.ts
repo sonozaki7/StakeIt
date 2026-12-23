@@ -148,6 +148,11 @@ test('only the invited can join, and only as themselves', async ({ request }) =>
   const made = await make(request);
   expect(await joinAs(request, made, eve, { inviteCode: 'guess' })).toBe(403);
   expect(await joinAs(request, made, ana, { signer: eve })).toBe(403);
+  const inviteCode = (await look(request, made)).owner?.inviteCode;
+  for (const signature of [`0x${'00'.repeat(65)}`, `0x${'ff'.repeat(65)}`]) {
+    const data = { inviteCode, name: 'Ana', address: ana.address, signature };
+    expect((await request.post(`${made.path}/friends`, { data })).status()).toBe(403);
+  }
   expect(await joinAs(request, made, ana)).toBe(201);
 
   const judges = Array.from({ length: 12 }, () => privateKeyToAccount(generatePrivateKey()));
@@ -217,6 +222,8 @@ test('votes cannot be forged, early, or from outsiders', async ({ request }) => 
   expect(await vote(ana, {}, Date.now() + 3_600_000)).toBe(400);
   expect(await vote(ana)).toBe(201);
   expect(await vote(ana, {}, Date.now() - 60_000)).toBe(409); // An older vote cannot replace a newer one.
+  for (let change = 1; change <= 10; change++) expect(await vote(ana)).toBe(201);
+  expect(await vote(ana)).toBe(429); // Every change can cost the relayer a fee.
 });
 
 test('a change of mind in the last minutes still counts', async ({ request }) => {
@@ -237,6 +244,30 @@ test('a change of mind in the last minutes still counts', async ({ request }) =>
   expect(await outcome()).toBe(1); // Kept.
   expect(await sendVote(request, made, id, ana, {}, Date.now(), false)).toBe(201);
   expect(await outcome()).toBe(2); // Broken.
+});
+
+test('a stake is not stuck when the chosen address refuses it', async ({ request }) => {
+  const refuser = privateKeyToAccount(generatePrivateKey()).address;
+  await chain.request({ method: 'anvil_setCode' as never, params: [refuser, '0x5f5ffd'] as never }); // Always reverts.
+  const terms = { periods: 1, requiredKept: 1 };
+  const made = await make(request, { ...terms, failureKind: 'address', failureAddress: refuser });
+  await joinAs(request, made, ana);
+  const tx = await lockOnChain(await look(request, made), [ana.address], { ...terms, failureDestination: refuser });
+  expect((await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status()).toBe(200);
+  const id = BigInt((await look(request, made)).commitmentId as string);
+  const skip = (seconds: number) => request.post('/api/demo/clock', { data: { seconds } });
+  await skip(WEEK + 1);
+  expect(await sendVote(request, made, id, ana, {}, Date.now(), false)).toBe(201);
+
+  await skip(100 * 86_400);
+  await expect.poll(async () => (await look(request, made)).chain?.outcome).toBe('broken');
+  expect((await look(request, made)).chain?.settled).toBe(false);
+
+  const burned = (): Promise<bigint> => chain.getBalance({ address: '0x000000000000000000000000000000000000dEaD' });
+  const before = await burned();
+  await skip(90 * 86_400);
+  await expect.poll(async () => (await look(request, made)).chain?.settled, { timeout: 15_000 }).toBe(true);
+  expect((await burned()) - before).toBe(parseEther('0.001'));
 });
 
 test('only real photos are stored', async ({ request }) => {

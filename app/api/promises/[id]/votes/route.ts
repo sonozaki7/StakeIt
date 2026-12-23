@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyTypedData } from 'viem';
 import { z } from 'zod';
-import { addressSchema, ApiError, handle, loadPromise, readJson, signatureSchema } from '@/lib/promise/api';
+import { addressSchema, ApiError, handle, isSignedBy, loadPromise, readJson, signatureSchema } from '@/lib/promise/api';
 import { getRelayer, readCommitment } from '@/lib/promise/chain';
 import { listFriends, saveVote } from '@/lib/promise/store';
 import { finishedPeriods } from '@/lib/promise/terms';
@@ -42,7 +42,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
       kept: vote.kept,
       revision: BigInt(vote.revision),
     });
-    if (!(await verifyTypedData({ ...signed, address: vote.address, signature: vote.signature }))) {
+    const check = (): Promise<boolean> => verifyTypedData({ ...signed, address: vote.address, signature: vote.signature });
+    if (!(await isSignedBy(vote.signature, check))) {
       throw new ApiError('The signature does not match', 403);
     }
 
@@ -55,7 +56,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     }
 
     const saved = await saveVote({ promise_id: row.id, ...vote });
-    if (!saved) throw new ApiError('A newer vote is already saved', 409);
+    if (saved === 'older') throw new ApiError('A newer vote is already saved', 409);
+    if (saved === 'limit') throw new ApiError('You have already changed this vote 10 times', 429);
 
     const relayer = getRelayer();
     if (relayer && chain.now >= chain.votingEndsAt - DELIVER_NOW_SECONDS) {

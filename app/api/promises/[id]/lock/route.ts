@@ -11,6 +11,9 @@ export const maxDuration = 60;
 
 const schema = z.object({ tx: z.string().regex(/^0x[0-9a-fA-F]{64}$/).transform((value) => value as `0x${string}`) });
 
+const judgeMissing = (): ApiError =>
+  new ApiError('A judge of that stake is not on this page. Ask them to open the invite link again, in the same browser.', 400);
+
 /** Links a promise to its stake, after checking the chain. The caller's word is not enough. */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
   return handle(async () => {
@@ -32,10 +35,12 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     }
     const judges = new Set(referees.map((referee) => referee.toLowerCase()));
     const known = friends.filter((friend) => judges.has(friend.address.toLowerCase()));
-    if (known.length !== judges.size) throw new ApiError('That stake has a judge who did not join here', 400);
+    if (known.length !== judges.size) throw judgeMissing();
 
     // The contract has the final list. This also drops anyone who joined while it was being locked.
-    if (await markLocked(row.id, commitmentId, tx, known.map((friend) => friend.address))) await announceLocked(row);
+    const result = await markLocked(row.id, commitmentId, tx, known.map((friend) => friend.address));
+    if (result === 'judge-missing') throw judgeMissing();
+    if (result === 'locked') await announceLocked(row);
     return {};
   });
 }

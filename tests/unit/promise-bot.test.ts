@@ -35,7 +35,7 @@ describe('group links', () => {
 });
 
 describe('announcements', () => {
-  const invite = { id: 'p1', chatId: '-1', ownerName: 'Mina', title: 'run', inviteCode: 'a b' };
+  const invite = { id: 'p1', telegram_chat_id: '-1', owner_name: 'Mina', title: 'run', invite_code: 'a b' };
 
   it('sends a message once', async () => {
     store.claimMessage.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
@@ -45,12 +45,15 @@ describe('announcements', () => {
     expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('https://example.com/join/p1?code=a%20b');
   });
 
-  it('tries again later if Telegram is down, and never stops the caller', async () => {
+  it('can be sent again after Telegram was down, and never stops the caller', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     store.claimMessage.mockResolvedValue(true);
-    sendMessage.mockRejectedValue(new Error('down'));
+    sendMessage.mockRejectedValueOnce(new Error('down'));
     await expect(announceInvite(invite)).resolves.toBeUndefined();
     expect(store.releaseMessage).toHaveBeenCalledWith('p1', 'invite', 0);
+    await announceInvite(invite);
+    expect(sendMessage).toHaveBeenCalledTimes(2);
+    expect(store.releaseMessage).toHaveBeenCalledOnce();
   });
 });
 

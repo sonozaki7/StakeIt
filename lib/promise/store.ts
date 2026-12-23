@@ -60,7 +60,9 @@ export interface EvidenceRow {
 export type MessageKind = 'invite' | 'locked' | 'vote' | 'settled';
 
 const UNIQUE_VIOLATION = '23505';
-const JUDGES_FIXED = 'SI001'; // Raised by the database once the stake is locked.
+// Raised by our own database functions.
+const JUDGES_FIXED = 'SI001';
+const JUDGE_MISSING = 'SI002';
 // numeric and bigint columns are read as text, so no digits are lost.
 const PROMISE_COLUMNS = '*, stake_wei::text';
 
@@ -108,8 +110,10 @@ export async function listOpenPromises(limit: number): Promise<PromiseRow[]> {
   return data as unknown as PromiseRow[];
 }
 
-/** Links the stake and fixes the judges in one step. Returns false if it was already linked. */
-export async function markLocked(id: string, commitmentId: bigint, tx: Hex, judges: Address[]): Promise<boolean> {
+export type LockResult = 'locked' | 'already-locked' | 'judge-missing';
+
+/** Links the stake and fixes the judges in one step. */
+export async function markLocked(id: string, commitmentId: bigint, tx: Hex, judges: Address[]): Promise<LockResult> {
   const { data, error } = await getClient().rpc('lock_promise', {
     p_promise_id: id,
     p_chain_id: getChain().id,
@@ -118,6 +122,28 @@ export async function markLocked(id: string, commitmentId: bigint, tx: Hex, judg
     p_tx: tx,
     p_judges: judges,
   });
+  if (error?.code === JUDGE_MISSING) return 'judge-missing';
+  if (error) throw error;
+  return data ? 'locked' : 'already-locked';
+}
+
+/** Promises from the last day that wait for judges in a Telegram group. */
+export async function listNewInvites(): Promise<PromiseRow[]> {
+  const { data, error } = await getClient()
+    .from('promises')
+    .select(PROMISE_COLUMNS)
+    .is('locked_at', null)
+    .not('telegram_chat_id', 'is', null)
+    .gt('created_at', new Date(Date.now() - 86_400_000).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) throw error;
+  return data as unknown as PromiseRow[];
+}
+
+/** Only one process may use the relayer at a time. Claiming again with the same name extends the claim. */
+export async function claimRelayer(holder: string, seconds: number): Promise<boolean> {
+  const { data, error } = await getClient().rpc('claim_relayer', { p_holder: holder, p_seconds: seconds });
   if (error) throw error;
   return data as boolean;
 }
@@ -173,8 +199,10 @@ export async function listVotes(promiseId: string): Promise<VoteRow[]> {
   return data as VoteRow[];
 }
 
-/** Returns false if a newer version of this vote is already saved. */
-export async function saveVote(vote: VoteRow): Promise<boolean> {
+export type SaveVoteResult = 'saved' | 'older' | 'limit';
+
+/** Keeps the newest version of a vote. Each vote can be changed 10 times. */
+export async function saveVote(vote: VoteRow): Promise<SaveVoteResult> {
   const { data, error } = await getClient().rpc('save_vote', {
     p_promise_id: vote.promise_id,
     p_period: vote.period,
@@ -184,7 +212,7 @@ export async function saveVote(vote: VoteRow): Promise<boolean> {
     p_signature: vote.signature,
   });
   if (error) throw error;
-  return data as boolean;
+  return data as SaveVoteResult;
 }
 
 export interface Evidence {

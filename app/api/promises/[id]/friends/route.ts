@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyMessage } from 'viem';
 import { z } from 'zod';
-import { addressSchema, ApiError, handle, loadPromise, nameSchema, readJson, requireOwner, signatureSchema } from '@/lib/promise/api';
+import { addressSchema, ApiError, handle, isSignedBy, loadPromise, nameSchema, readJson, requireOwner, signatureSchema } from '@/lib/promise/api';
 import { addFriend, removeFriend } from '@/lib/promise/store';
 import { joinMessage } from '@/lib/promise/votes';
 import { safeEqual } from '@/lib/webhook-auth';
@@ -29,7 +29,7 @@ export async function POST(request: NextRequest, { params }: Context): Promise<N
     if (!safeEqual(inviteCode, row.invite_code)) throw new ApiError('This invite link is not valid', 403);
     if (row.locked_at) throw judgesFixed();
     if (address === row.failure_address) throw new ApiError('A judge cannot be the one who gets the stake', 400);
-    if (!(await verifyMessage({ address, message: joinMessage(row.id, name), signature }))) {
+    if (!(await isSignedBy(signature, () => verifyMessage({ address, message: joinMessage(row.id, name), signature })))) {
       throw new ApiError('The signature does not match', 403);
     }
 

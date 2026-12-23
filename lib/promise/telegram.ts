@@ -29,7 +29,10 @@ export function readChatToken(token: string): string | null {
 
 // --------------------------------------------------------------- messages
 
-/** Sends a message once. A failure is logged and tried again on the next run. */
+/**
+ * Sends a message once. Returns false if it failed. The worker calls this again
+ * on every run, so a failed message goes out later.
+ */
 async function announce(
   promiseId: string,
   chatId: string | null,
@@ -37,37 +40,35 @@ async function announce(
   period: number,
   text: string,
   button: { label: string; path: string }
-): Promise<void> {
+): Promise<boolean> {
   const token = process.env.TELEGRAM_BOT_TOKEN;
-  if (!token || !chatId) return;
+  if (!token || !chatId) return true;
   try {
-    if (!(await claimMessage(promiseId, kind, period))) return;
+    if (!(await claimMessage(promiseId, kind, period))) return true;
     try {
       const keyboard = new InlineKeyboard().url(button.label, `${baseUrl()}${button.path}`);
       await new Api(token).sendMessage(chatId, text, { reply_markup: keyboard });
+      return true;
     } catch (error) {
       await releaseMessage(promiseId, kind, period);
       throw error;
     }
   } catch (error) {
     console.error(`Could not send the "${kind}" message for ${promiseId}:`, error);
+    return false;
   }
 }
 
-export async function announceInvite(promise: {
-  id: string;
-  chatId: string;
-  ownerName: string;
-  title: string;
-  inviteCode: string;
-}): Promise<void> {
+type Invite = Pick<PromiseRow, 'id' | 'telegram_chat_id' | 'owner_name' | 'title' | 'invite_code'>;
+
+export async function announceInvite(row: Invite): Promise<void> {
   await announce(
-    promise.id,
-    promise.chatId,
+    row.id,
+    row.telegram_chat_id,
     'invite',
     0,
-    `🚩 ${promise.ownerName} wants to make a promise:\n\n“${promise.title}”\n\nWill you judge it? You need no wallet and no money.`,
-    { label: 'Be a judge', path: `/join/${promise.id}?code=${encodeURIComponent(promise.inviteCode)}` }
+    `🚩 ${row.owner_name} wants to make a promise:\n\n“${row.title}”\n\nWill you judge it? You need no wallet and no money.`,
+    { label: 'Be a judge', path: `/join/${row.id}?code=${encodeURIComponent(row.invite_code)}` }
   );
 }
 
@@ -96,13 +97,13 @@ export async function askForVotes(row: PromiseRow, period: number): Promise<void
   );
 }
 
-export async function announceSettled(row: PromiseRow, outcome: 'kept' | 'broken' | 'undecided'): Promise<void> {
+export async function announceSettled(row: PromiseRow, outcome: 'kept' | 'broken' | 'undecided'): Promise<boolean> {
   const text = {
     kept: `🚩 ${row.owner_name} kept the promise “${row.title}”. The whole stake went back.`,
     broken: `${row.owner_name} did not keep the promise “${row.title}”. The stake went where ${row.owner_name} chose at the start.`,
     undecided: `The judges did not decide on “${row.title}”, so the whole stake went back to ${row.owner_name}.`,
   }[outcome];
-  await announce(row.id, row.telegram_chat_id, 'settled', 0, text, { label: 'See the result', path: `/p/${row.id}` });
+  return announce(row.id, row.telegram_chat_id, 'settled', 0, text, { label: 'See the result', path: `/p/${row.id}` });
 }
 
 // -------------------------------------------------------------------- bot

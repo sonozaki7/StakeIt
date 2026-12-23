@@ -1,6 +1,9 @@
 import { Shell } from '@/components/shell';
 import { NewPromiseForm } from './form';
 
+// The address can hold a signed link to a Telegram group.
+export const metadata = { referrer: 'no-referrer' as const };
+
 export default function NewPromisePage({
   searchParams,
 }: {

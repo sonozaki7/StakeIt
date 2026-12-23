@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { saveOwnerToken } from '@/lib/owner-storage';
+import { saveOwnerToken, storageWorks } from '@/lib/owner-storage';
 import { api } from '@/lib/promise/client';
 import { periodName, plural, type FailureKind } from '@/lib/promise/terms';
 
@@ -37,6 +37,8 @@ export function NewPromiseForm({ chatToken }: { chatToken?: string }): React.Rea
     setBusy(true);
     setError('');
     try {
+      // Only this browser will know that the promise is yours, so check that it can remember.
+      if (!storageWorks()) throw new Error('This browser does not keep data. Leave private browsing, or allow storage for this site.');
       const { id, ownerToken } = await api<{ id: string; ownerToken: string }>('/api/promises', {
         method: 'POST',
         body: JSON.stringify({

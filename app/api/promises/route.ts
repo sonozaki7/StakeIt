@@ -58,7 +58,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const salt = bytesToHex(randomBytes(32));
     const inviteCode = randomBytes(12).toString('base64url');
 
-    await insertPromise({
+    const row = {
       id,
       owner_token_hash: owner.hash,
       invite_code: inviteCode,
@@ -75,9 +75,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       failure_address: input.failureAddress,
       stake_wei: stakeWei.toString(),
       telegram_chat_id: chatId,
-    });
+    };
+    await insertPromise(row);
 
-    if (chatId) await announceInvite({ id, chatId, ownerName: input.ownerName, title: input.title, inviteCode });
+    await announceInvite(row);
     return { id, ownerToken: owner.token };
   }, 201);
 }

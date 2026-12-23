@@ -53,8 +53,9 @@ clock** on the promise page skips to the end of the week.
   no owner, no fee, no pause and no upgrade.
 - **Nobody wins when you fail.** There is no pot and there are no odds. Nobody can put money against you, and a judge
   cannot be the one who receives the stake.
-- **It does not need this website.** Friends sign their votes, and anyone can deliver them or trigger the payout. A stake
-  can always be paid out in the end, even if the server, the bot or your friends disappear.
+- **Your stake does not depend on this website.** The contract can always pay it out in the end, even if the server, the
+  bot or your friends disappear. Friends do need the site to vote. If it is gone before they decide, the stake goes back
+  to you.
 
 [How the contract works](docs/contract.md) covers every rule, what happens when things go wrong, and the limits. For
 example, the contract cannot tell whether a friend is honest.
