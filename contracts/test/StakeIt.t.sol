@@ -52,6 +52,18 @@ contract Reenters {
 }
 
 /// Returns a huge blob when paid, to waste the caller's gas.
+contract NeedsGas {
+    uint256 private immutable NEEDED;
+
+    constructor(uint256 needed) {
+        NEEDED = needed;
+    }
+
+    receive() external payable {
+        require(gasleft() >= NEEDED, "more gas please");
+    }
+}
+
 contract ReturnBomb {
     receive() external payable {
         assembly {
@@ -238,8 +250,66 @@ contract StakeItTest is Base {
         assertEq(kept, 1);
         assertEq(missed, 1);
 
-        vm.expectRevert(StakeIt.OutdatedVote.selector);
-        this.callDeliver(first);
+        deliver(first);
+        (kept, missed) = stakeIt.tallies(id, 0);
+        assertEq(kept, 1);
+        assertEq(missed, 1);
+    }
+
+    function test_RepeatedVotesDoNotBlockABatch() public {
+        uint256 id = commit(terms());
+        vm.warp(block.timestamp + 28 days);
+        StakeIt.SignedVote[] memory votes = new StakeIt.SignedVote[](3);
+        votes[0] = signed(0, id, 0, true, 1);
+        votes[1] = signed(0, id, 0, true, 1);
+        votes[2] = signed(1, id, 0, true, 1);
+        // Somebody delivers one of them first.
+        deliver(votes[0]);
+        stakeIt.submitVotes(votes);
+        (uint8 kept,) = stakeIt.tallies(id, 0);
+        assertEq(kept, 2);
+    }
+
+    function test_OneForgedVoteStopsTheWholeBatch() public {
+        uint256 id = commit(terms());
+        vm.warp(block.timestamp + 28 days);
+        StakeIt.SignedVote[] memory votes = new StakeIt.SignedVote[](2);
+        votes[0] = signed(0, id, 0, true, 1);
+        votes[1] = signed(1, id, 0, true, 1);
+        votes[1].kept = false;
+        vm.expectRevert(StakeIt.BadSignature.selector);
+        stakeIt.submitVotes(votes);
+        (uint8 kept,) = stakeIt.tallies(id, 0);
+        assertEq(kept, 0);
+    }
+
+    function test_SignedVotesFromStrangersFail() public {
+        uint256 id = commit(terms());
+        vm.warp(block.timestamp + 28 days);
+        friends[0] = vm.addr(9999);
+        keys[0] = 9999;
+        for (uint64 revision = 0; revision < 2; ++revision) {
+            StakeIt.SignedVote memory v = signed(0, id, 0, true, revision);
+            vm.expectRevert(StakeIt.NotAReferee.selector);
+            this.callDeliver(v);
+        }
+    }
+
+    function test_RevisionsFromTheFutureAreRefused() public {
+        uint256 id = commit(terms());
+        vm.warp(block.timestamp + 7 days);
+        uint64 limit = uint64(block.timestamp + 1 days) * 1000;
+        StakeIt.SignedVote memory v = signed(0, id, 0, false, limit + 1);
+        vm.expectRevert(StakeIt.RevisionInFuture.selector);
+        this.callDeliver(v);
+
+        // The highest one allowed can still be corrected.
+        deliver(signed(0, id, 0, false, limit));
+        vm.prank(friends[0]);
+        stakeIt.vote(id, 0, true);
+        (uint8 kept, uint8 missed) = stakeIt.tallies(id, 0);
+        assertEq(kept, 1);
+        assertEq(missed, 0);
     }
 
     function test_DecidedResultIsFinalWhenVotingEnds() public {
@@ -248,9 +318,28 @@ contract StakeItTest is Base {
         decide(id, 0, false);
         decide(id, 1, false);
         vm.warp(stakeIt.votingEndsAt(id));
-        StakeIt.SignedVote memory late = signed(0, id, 0, true, 9);
+        deliver(signed(0, id, 0, true, 9));
+        assertEq(stakeIt.getCommitment(id).missedPeriods, 2);
         vm.expectRevert(StakeIt.VotingClosed.selector);
-        this.callDeliver(late);
+        vm.prank(friends[0]);
+        stakeIt.vote(id, 0, true);
+    }
+
+    /// Found in review: the fourth vote decides the result, and the fifth used to
+    /// undo the whole batch.
+    function test_LateBatchCountsInAnyOrder() public {
+        uint256 id = commit(terms());
+        vm.warp(stakeIt.votingEndsAt(id) + 1 days);
+        StakeIt.SignedVote[] memory votes = new StakeIt.SignedVote[](5);
+        votes[0] = signed(0, id, 0, false, 1);
+        votes[1] = signed(1, id, 0, false, 1);
+        votes[2] = signed(0, id, 1, false, 1);
+        votes[3] = signed(1, id, 1, false, 1);
+        votes[4] = signed(2, id, 2, true, 1);
+        stakeIt.submitVotes(votes);
+        assertEq(uint8(stakeIt.outcome(id)), uint8(StakeIt.Outcome.Broken));
+        stakeIt.settle(id);
+        assertEq(charity.balance, STAKE);
     }
 
     function test_LateVotesCanStillDecideAnOpenResult() public {
@@ -287,9 +376,12 @@ contract StakeItTest is Base {
         uint256 id = commit(terms());
         vm.warp(stakeIt.releaseTime(id));
         stakeIt.settle(id);
-        StakeIt.SignedVote memory late = signed(0, id, 0, true, 1);
+        deliver(signed(0, id, 0, true, 1));
+        (uint8 kept,) = stakeIt.tallies(id, 0);
+        assertEq(kept, 0);
         vm.expectRevert(StakeIt.AlreadySettled.selector);
-        this.callDeliver(late);
+        vm.prank(friends[0]);
+        stakeIt.vote(id, 0, true);
     }
 
     function test_HalfTheFriendsIsNotEnough() public {
@@ -352,7 +444,7 @@ contract StakeItTest is Base {
 
     function test_ReturnBombCannotBlockTheBurn() public {
         uint256 id = brokenWith(address(new ReturnBomb()));
-        stakeIt.settleUnpayable{gas: 3_000_000}(id);
+        stakeIt.settleUnpayable{gas: 6_000_000}(id);
         assertEq(stakeIt.BURN_ADDRESS().balance, STAKE);
     }
 
@@ -365,6 +457,28 @@ contract StakeItTest is Base {
         stakeIt.settleUnpayable(id);
         assertEq(address(destination).balance, STAKE);
         assertEq(stakeIt.BURN_ADDRESS().balance, 0);
+    }
+
+    /// Found in review: a caller could pass just too little gas and force a burn.
+    function test_CannotStarveAnExpensiveDestinationToForceABurn() public {
+        NeedsGas destination = new NeedsGas(4_900_000);
+        StakeIt.Terms memory t = terms();
+        t.failureDestination = address(destination);
+        uint256 id = commit(t);
+        vm.warp(block.timestamp + 28 days);
+        decide(id, 0, false);
+        decide(id, 1, false);
+        vm.warp(stakeIt.votingEndsAt(id) + 180 days);
+
+        uint256 start = vm.snapshotState();
+        for (uint256 gas_ = 200_000; gas_ <= 6_000_000; gas_ += 50_000) {
+            (bool ok,) = address(stakeIt).call{gas: gas_}(abi.encodeCall(StakeIt.settleUnpayable, (id)));
+            assertEq(stakeIt.BURN_ADDRESS().balance, 0);
+            assertEq(address(destination).balance, ok ? STAKE : 0);
+            vm.revertToState(start);
+        }
+        stakeIt.settleUnpayable{gas: 6_000_000}(id);
+        assertEq(address(destination).balance, STAKE);
     }
 
     function test_ReturnedStakeCannotBeBurned() public {

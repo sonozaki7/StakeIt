@@ -9,8 +9,9 @@ runs on a local chain or on Base Sepolia, a test network where the coins have no
    addresses (1 to 9), and where the stake goes if you fail. Nothing can be changed after this.
 2. **Vote.** When a period ends, each friend can vote "kept" or "missed". A period is decided when more than half of all
    the friends agree. Friends sign votes without paying, and anyone can deliver them.
-3. **Correct.** A friend can change a vote until voting closes. That is how you settle a disagreement: talk to them.
-4. **Settle.** After voting closes, anyone can trigger the payout.
+3. **Correct.** A friend can change a vote until voting closes. That is how you settle a disagreement: talk to them. If there is
+   no result when voting closes, votes and changes still count until there is one.
+4. **Settle.** Anyone can trigger the payout, from the time shown in the table.
 
 | Result | Where the stake goes | When |
 | --- | --- | --- |
@@ -30,10 +31,11 @@ runs on a local chain or on Base Sepolia, a test network where the coins have no
 
 - **Our server disappears.** Nothing depends on it. Signed votes can be delivered by anyone, and a friend with a wallet can
   vote directly.
-- **Friends go silent.** Silence never costs you the stake. If votes arrive during the 30 extra days, they still count
-  until the result is decided.
-- **The destination refuses the payment.** Anyone can try again. After 180 days the stake can be burned instead. It never
-  comes back to you, so picking a broken address is not a way out.
+- **Friends go silent.** Silence never costs you the stake. Late votes still count while there is no result and the
+  stake has not been paid back. From 30 days after voting closes, whichever comes first wins: a deciding vote or the payout.
+- **The destination refuses the payment.** Anyone can try again. After 180 days the stake can be burned instead, if the
+  destination still refuses it when offered 5 million gas. It never comes back to you, so picking a broken address is not
+  a way out.
 - **Your own wallet cannot receive ETH.** You can send your returned stake to another address.
 
 ## Limits you should know
