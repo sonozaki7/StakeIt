@@ -9,7 +9,9 @@ A promise to yourself is the easiest one to break, because nobody notices. With 
 let your friends be the judge. Keep your word and all of it comes back. Break it, and it goes where you decided at the
 start.
 
-![A promise in its second week: the first flag is up](docs/images/promise.png)
+[![A 34-second film: lock a stake behind a promise, let friends judge, and get it back if you keep your word](docs/images/film.gif)](docs/images/film.mp4)
+
+<sub>[Watch with sound](docs/images/film.mp4). Music: “Between Moments” by HoliznaCC0 (CC0).</sub>
 
 > **Test networks only, and not audited.** The coins have no value. The app and the deploy script refuse to run anywhere
 > else. Please don't change that to use real money.
@@ -38,6 +40,8 @@ clock** on the promise page skips to the end of the week.
 2. **Pick your judges.** Send friends a link. They need no wallet and no coins.
 3. **Lock the stake.** It goes into a smart contract.
 4. **Keep your word.** Show what you did. Friends vote after every week.
+
+![A promise in its second week: the first flag is up](docs/images/promise.png)
 
 | Result | Where the stake goes |
 | --- | --- |
