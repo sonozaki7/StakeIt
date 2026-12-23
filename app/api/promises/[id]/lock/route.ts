@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ApiError, handle, loadPromise, readJson, requireOwner } from '@/lib/promise/api';
 import { findCommitment, readCommitment, readReferees } from '@/lib/promise/chain';
-import { listFriends, markLocked, removeFriend, termsOf } from '@/lib/promise/store';
+import { listFriends, markLocked, termsOf } from '@/lib/promise/store';
 import { announceLocked } from '@/lib/promise/telegram';
 import { sameTerms, toContractTerms } from '@/lib/promise/terms';
 
@@ -34,12 +34,8 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const known = friends.filter((friend) => judges.has(friend.address.toLowerCase()));
     if (known.length !== judges.size) throw new ApiError('That stake has a judge who did not join here', 400);
 
-    if (await markLocked(row.id, commitmentId, tx)) {
-      // The contract has the final list. Anyone who joined while it was being locked is too late.
-      const late = (await listFriends(row.id)).filter((friend) => !judges.has(friend.address.toLowerCase()));
-      await Promise.all(late.map((friend) => removeFriend(row.id, friend.address)));
-      await announceLocked(row);
-    }
+    // The contract has the final list. This also drops anyone who joined while it was being locked.
+    if (await markLocked(row.id, commitmentId, tx, known.map((friend) => friend.address))) await announceLocked(row);
     return {};
   });
 }

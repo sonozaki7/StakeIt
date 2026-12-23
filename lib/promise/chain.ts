@@ -23,7 +23,7 @@ const transport = () =>
 
 let publicClient: PublicClient | undefined;
 export function getPublicClient(): PublicClient {
-  publicClient ??= createPublicClient({ chain: getChain(), transport: transport() }) as PublicClient;
+  publicClient ??= createPublicClient({ chain: getChain(), transport: transport(), pollingInterval: 1_000 }) as PublicClient;
   return publicClient;
 }
 
@@ -92,6 +92,10 @@ export async function readCommitment(id: bigint): Promise<OnChain> {
     terms: c.terms,
     tallies: tallies.map(([kept, missed]) => ({ kept, missed })),
   };
+}
+
+export async function readMaxStake(): Promise<bigint> {
+  return getPublicClient().readContract({ ...contract(), functionName: 'maxStake' });
 }
 
 export async function readReferees(id: bigint): Promise<readonly Address[]> {

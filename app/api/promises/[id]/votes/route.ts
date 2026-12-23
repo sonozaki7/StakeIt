@@ -2,12 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { verifyTypedData } from 'viem';
 import { z } from 'zod';
 import { addressSchema, ApiError, handle, loadPromise, readJson, signatureSchema } from '@/lib/promise/api';
-import { readCommitment } from '@/lib/promise/chain';
+import { getRelayer, readCommitment } from '@/lib/promise/chain';
 import { listFriends, saveVote } from '@/lib/promise/store';
 import { finishedPeriods } from '@/lib/promise/terms';
 import { voteTypedData } from '@/lib/promise/votes';
+import { DELIVER_NOW_SECONDS, deliverNow } from '@/lib/promise/worker';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 const CLOCK_DRIFT_MS = 10 * 60 * 1000;
 
@@ -19,7 +21,7 @@ const schema = z.object({
   signature: signatureSchema,
 });
 
-/** Saves a signed vote. The worker delivers it to the contract. */
+/** Saves a signed vote. The worker delivers it to the contract, unless there is no time left to wait. */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
   return handle(async () => {
     const row = await loadPromise(params.id);
@@ -54,6 +56,12 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
 
     const saved = await saveVote({ promise_id: row.id, ...vote });
     if (!saved) throw new ApiError('A newer vote is already saved', 409);
+
+    const relayer = getRelayer();
+    if (relayer && chain.now >= chain.votingEndsAt - DELIVER_NOW_SECONDS) {
+      const delivered = await deliverNow(relayer, row, { promise_id: row.id, ...vote });
+      if (!delivered) throw new ApiError('Your vote has not reached the contract yet. Please vote again now.', 503);
+    }
     return {};
   }, 201);
 }

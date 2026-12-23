@@ -10,7 +10,7 @@ import {
   type DeliverableVote,
   type OnChain,
 } from './chain';
-import { listOpenPromises, listVotes, markChecked, markSettled, type PromiseRow } from './store';
+import { listOpenPromises, listVotes, markChecked, markSettled, type PromiseRow, type VoteRow } from './store';
 import { announceSettled, askForVotes } from './telegram';
 import { finishedPeriods } from './terms';
 
@@ -60,6 +60,30 @@ async function deliver(relayer: WalletClient, votes: DeliverableVote[]): Promise
     }
     return delivered;
   }
+}
+
+/**
+ * Voting can close as soon as its time is up, and a vote that is not in the
+ * contract by then is lost. So near the end, a vote does not wait for the worker.
+ */
+export const DELIVER_NOW_SECONDS = 15 * 60;
+
+/** Returns true once the contract has this vote or a newer one. Tries again if the worker was sending at the same time. */
+export async function deliverNow(relayer: WalletClient, row: PromiseRow, vote: VoteRow): Promise<boolean> {
+  const id = BigInt(row.commitment_id as number);
+  const arrived = async (): Promise<boolean> =>
+    (await readRevision(id, vote.period, vote.address)) >= BigInt(vote.revision);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const votes = await undeliveredVotes(row, id, await readCommitment(id));
+      if (votes.length > 0) await deliver(relayer, votes);
+    } catch (error) {
+      console.error(`Could not deliver a late vote for promise ${row.id}:`, error);
+    }
+    if (await arrived()) return true;
+  }
+  return false;
 }
 
 /**

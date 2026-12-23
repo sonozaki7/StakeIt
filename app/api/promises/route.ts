@@ -1,8 +1,10 @@
 import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { bytesToHex, parseEther } from 'viem';
+import { bytesToHex, formatEther, parseEther } from 'viem';
 import { z } from 'zod';
 import { addressSchema, ApiError, handle, nameSchema, readJson } from '@/lib/promise/api';
+import { readMaxStake } from '@/lib/promise/chain';
+import { getContractAddress } from '@/lib/promise/config';
 import { insertPromise } from '@/lib/promise/store';
 import { announceInvite, readChatToken } from '@/lib/promise/telegram';
 import { hashGoal } from '@/lib/promise/terms';
@@ -41,6 +43,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const input = await readJson(request, schema);
     const stakeWei = parseEther(input.stakeEth);
     if (stakeWei === 0n) throw new ApiError('The stake must be more than zero', 400);
+    // The contract refuses these too, but by then the promise could no longer be changed.
+    const maxStake = await readMaxStake();
+    if (stakeWei > maxStake) throw new ApiError(`The most you can stake is ${formatEther(maxStake)} ETH`, 400);
+    if (input.failureAddress === getContractAddress()) {
+      throw new ApiError('The stake cannot go to the StakeIt contract itself', 400);
+    }
 
     const chatId = input.chatToken ? readChatToken(input.chatToken) : null;
     if (input.chatToken && !chatId) throw new ApiError('This Telegram link is not valid. Send /promise again.', 400);

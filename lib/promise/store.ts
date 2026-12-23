@@ -60,6 +60,7 @@ export interface EvidenceRow {
 export type MessageKind = 'invite' | 'locked' | 'vote' | 'settled';
 
 const UNIQUE_VIOLATION = '23505';
+const JUDGES_FIXED = 'SI001'; // Raised by the database once the stake is locked.
 // numeric and bigint columns are read as text, so no digits are lost.
 const PROMISE_COLUMNS = '*, stake_wei::text';
 
@@ -107,21 +108,18 @@ export async function listOpenPromises(limit: number): Promise<PromiseRow[]> {
   return data as unknown as PromiseRow[];
 }
 
-export async function markLocked(id: string, commitmentId: bigint, tx: Hex): Promise<boolean> {
-  const { data, error } = await getClient()
-    .from('promises')
-    .update({
-      chain_id: getChain().id,
-      contract_address: getContractAddress(),
-      commitment_id: Number(commitmentId),
-      lock_tx: tx,
-      locked_at: new Date().toISOString(),
-    })
-    .eq('id', id)
-    .is('locked_at', null)
-    .select('id');
+/** Links the stake and fixes the judges in one step. Returns false if it was already linked. */
+export async function markLocked(id: string, commitmentId: bigint, tx: Hex, judges: Address[]): Promise<boolean> {
+  const { data, error } = await getClient().rpc('lock_promise', {
+    p_promise_id: id,
+    p_chain_id: getChain().id,
+    p_contract_address: getContractAddress(),
+    p_commitment_id: Number(commitmentId),
+    p_tx: tx,
+    p_judges: judges,
+  });
   if (error) throw error;
-  return data.length === 1;
+  return data as boolean;
 }
 
 export async function markChecked(id: string): Promise<void> {
@@ -144,7 +142,7 @@ export async function listFriends(promiseId: string): Promise<FriendRow[]> {
   return data as FriendRow[];
 }
 
-export type JoinResult = 'joined' | 'already-joined' | 'full';
+export type JoinResult = 'joined' | 'already-joined' | 'full' | 'locked';
 
 /** The database allows one friend per seat, so two people joining at once cannot overfill it. */
 export async function addFriend(promiseId: string, address: Address, name: string): Promise<JoinResult> {
@@ -156,14 +154,17 @@ export async function addFriend(promiseId: string, address: Address, name: strin
     if (!seat) return 'full';
     const { error } = await getClient().from('promise_friends').insert({ promise_id: promiseId, address, name, seat });
     if (!error) return 'joined';
+    if (error.code === JUDGES_FIXED) return 'locked';
     if (error.code !== UNIQUE_VIOLATION) throw error;
   }
   return 'full';
 }
 
-export async function removeFriend(promiseId: string, address: Address): Promise<void> {
+/** Returns false if the stake is locked, because the judges are fixed then. */
+export async function removeFriend(promiseId: string, address: Address): Promise<boolean> {
   const { error } = await getClient().from('promise_friends').delete().eq('promise_id', promiseId).eq('address', address);
-  if (error) throw error;
+  if (error && error.code !== JUDGES_FIXED) throw error;
+  return !error;
 }
 
 export async function listVotes(promiseId: string): Promise<VoteRow[]> {

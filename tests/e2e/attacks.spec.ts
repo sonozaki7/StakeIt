@@ -82,6 +82,33 @@ async function lockOnChain(view: PromiseView, judges: Address[], changes: object
   return hash;
 }
 
+/** Signs "week 1 was kept", then sends it with any changes. */
+async function sendVote(
+  request: APIRequestContext,
+  made: Made,
+  id: bigint,
+  signer: PrivateKeyAccount,
+  change: object = {},
+  revision = Date.now(),
+  kept = true
+): Promise<number> {
+  const signature = await signer.signTypedData({
+    domain: { name: 'StakeIt', version: '1', chainId: 31337, verifyingContract: contract },
+    types: {
+      Vote: [
+        { name: 'commitmentId', type: 'uint256' },
+        { name: 'period', type: 'uint8' },
+        { name: 'kept', type: 'bool' },
+        { name: 'revision', type: 'uint64' },
+      ],
+    },
+    primaryType: 'Vote',
+    message: { commitmentId: id, period: 0, kept, revision: BigInt(revision) },
+  });
+  const data = { address: signer.address, period: 0, kept, revision, signature, ...change };
+  return (await request.post(`${made.path}/votes`, { data })).status();
+}
+
 const ana = privateKeyToAccount(generatePrivateKey());
 const eve = privateKeyToAccount(generatePrivateKey());
 
@@ -105,6 +132,9 @@ test('promises that make no sense are refused', async ({ request }) => {
     { periodSeconds: 1 },
     { failureKind: 'address' },
     { failureKind: 'address', failureAddress: '0x123' },
+    { failureKind: 'address', failureAddress: `0x${'00'.repeat(20)}` },
+    { failureKind: 'address', failureAddress: contract },
+    { stakeEth: '0.0500001' },
     { failureKind: 'lock', lockSeconds: 60 },
     { chatToken: '-100.forged' },
   ];
@@ -165,6 +195,8 @@ test('a stake counts only if it is exactly what the friends were shown', async (
   const locked = await look(request, made);
   expect(locked.friends.map((friend) => friend.address)).toEqual([ana.address]);
   expect(await joinAs(request, made, eve)).toBe(409);
+  const removal = await request.delete(`${made.path}/friends`, { headers: made.auth, data: { address: ana.address } });
+  expect(removal.status()).toBe(409);
 });
 
 test('votes cannot be forged, early, or from outsiders', async ({ request }) => {
@@ -174,23 +206,8 @@ test('votes cannot be forged, early, or from outsiders', async ({ request }) => 
   expect((await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status()).toBe(200);
   const id = BigInt((await look(request, made)).commitmentId as string);
 
-  const vote = async (signer: PrivateKeyAccount, change: object = {}, revision = Date.now()): Promise<number> => {
-    const signature = await signer.signTypedData({
-      domain: { name: 'StakeIt', version: '1', chainId: 31337, verifyingContract: contract },
-      types: {
-        Vote: [
-          { name: 'commitmentId', type: 'uint256' },
-          { name: 'period', type: 'uint8' },
-          { name: 'kept', type: 'bool' },
-          { name: 'revision', type: 'uint64' },
-        ],
-      },
-      primaryType: 'Vote',
-      message: { commitmentId: id, period: 0, kept: true, revision: BigInt(revision) },
-    });
-    const data = { address: ana.address, period: 0, kept: true, revision, signature, ...change };
-    return (await request.post(`${made.path}/votes`, { data })).status();
-  };
+  const vote = (signer: PrivateKeyAccount, change: object = {}, revision = Date.now()): Promise<number> =>
+    sendVote(request, made, id, signer, { address: ana.address, ...change }, revision);
 
   expect(await vote(ana)).toBe(409); // The week is not over.
   await request.post('/api/demo/clock', { data: { seconds: WEEK + 1 } });
@@ -200,6 +217,26 @@ test('votes cannot be forged, early, or from outsiders', async ({ request }) => 
   expect(await vote(ana, {}, Date.now() + 3_600_000)).toBe(400);
   expect(await vote(ana)).toBe(201);
   expect(await vote(ana, {}, Date.now() - 60_000)).toBe(409); // An older vote cannot replace a newer one.
+});
+
+test('a change of mind in the last minutes still counts', async ({ request }) => {
+  const made = await make(request, { periods: 1, requiredKept: 1 });
+  await joinAs(request, made, ana);
+  const tx = await lockOnChain(await look(request, made), [ana.address], { periods: 1, requiredKept: 1 });
+  expect((await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status()).toBe(200);
+  const id = BigInt((await look(request, made)).commitmentId as string);
+  const outcome = (): Promise<number> =>
+    chain.readContract({ address: contract, abi: stakeItAbi, functionName: 'outcome', args: [id] });
+
+  const votingEndsAt = await chain.readContract({ address: contract, abi: stakeItAbi, functionName: 'votingEndsAt', args: [id] });
+  const { timestamp } = await chain.getBlock();
+  await request.post('/api/demo/clock', { data: { seconds: Number(votingEndsAt - timestamp) - 300 } });
+
+  // Each answer arrives only after the vote is in the contract, so nobody can pay out the old result first.
+  expect(await sendVote(request, made, id, ana)).toBe(201);
+  expect(await outcome()).toBe(1); // Kept.
+  expect(await sendVote(request, made, id, ana, {}, Date.now(), false)).toBe(201);
+  expect(await outcome()).toBe(2); // Broken.
 });
 
 test('only real photos are stored', async ({ request }) => {

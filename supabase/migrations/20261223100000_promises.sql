@@ -55,6 +55,63 @@ create table public.promise_friends (
     unique (promise_id, seat)
 );
 
+-- Once the stake is locked, the judges are fixed. Reading the promise "for share"
+-- makes a join wait for a lock that is happening at the same moment.
+create function public.keep_judges_after_lock()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+declare
+    is_locked boolean;
+begin
+    select locked_at is not null into is_locked
+    from public.promises
+    where id = coalesce(new.promise_id, old.promise_id)
+    for share;
+
+    if is_locked then
+        raise exception 'The judges are fixed' using errcode = 'SI001';
+    end if;
+    return coalesce(new, old);
+end;
+$$;
+
+create trigger keep_judges_after_lock
+    before insert or update or delete on public.promise_friends
+    for each row execute function public.keep_judges_after_lock();
+
+-- Links a promise to its stake and keeps exactly the judges in the contract, in
+-- one step. Anyone who joined while the stake was being locked is too late.
+create function public.lock_promise(
+    p_promise_id uuid, p_chain_id integer, p_contract_address text, p_commitment_id bigint, p_tx text, p_judges text[]
+)
+returns boolean
+language plpgsql
+set search_path = ''
+as $$
+begin
+    perform 1 from public.promises where id = p_promise_id and locked_at is null for update;
+    if not found then
+        return false;
+    end if;
+
+    delete from public.promise_friends where promise_id = p_promise_id and address <> all (p_judges);
+    if (select count(*) from public.promise_friends where promise_id = p_promise_id) <> cardinality(p_judges) then
+        raise exception 'A judge in the contract did not join here' using errcode = 'SI002';
+    end if;
+
+    update public.promises
+    set chain_id = p_chain_id,
+        contract_address = p_contract_address,
+        commitment_id = p_commitment_id,
+        lock_tx = p_tx,
+        locked_at = now()
+    where id = p_promise_id;
+    return true;
+end;
+$$;
+
 create table public.promise_votes (
     promise_id uuid not null,
     period smallint not null check (period >= 0),
@@ -112,6 +169,9 @@ $$;
 
 -- New functions can be called by everyone unless we say otherwise.
 revoke all on function public.save_vote(uuid, smallint, text, boolean, bigint, text) from public, anon, authenticated;
+revoke all on function public.lock_promise(uuid, integer, text, bigint, text, text[]) from public, anon, authenticated;
+revoke all on function public.keep_judges_after_lock() from public, anon, authenticated;
+grant execute on function public.lock_promise(uuid, integer, text, bigint, text, text[]) to service_role;
 grant execute on function public.save_vote(uuid, smallint, text, boolean, bigint, text) to service_role;
 
 alter table public.promises enable row level security;

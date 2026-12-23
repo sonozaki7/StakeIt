@@ -1,7 +1,7 @@
 import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getAddress, isAddress } from 'viem';
+import { getAddress, isAddress, zeroAddress } from 'viem';
 import { isGoalOwner } from '@/lib/webhook-auth';
 import { getChain, getContractAddress } from './config';
 import { findPromise, type PromiseRow } from './store';
@@ -17,7 +17,7 @@ export class ApiError extends Error {
 
 export const addressSchema = z
   .string()
-  .refine((value) => isAddress(value, { strict: false }), 'Not an address')
+  .refine((value) => isAddress(value, { strict: false }) && value !== zeroAddress, 'Not an address')
   .transform((value) => getAddress(value));
 export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/).transform((value) => value as `0x${string}`);
 export const nameSchema = z.string().trim().min(1).max(40);

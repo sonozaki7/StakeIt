@@ -49,11 +49,13 @@ Leave `NEXT_PUBLIC_DEMO` empty.
 
 ## 4. Run the worker
 
-Call this every few minutes from any scheduler. It asks for votes, delivers them and triggers payouts:
+Call this at least every 10 minutes from any scheduler. It asks for votes, delivers them and triggers payouts:
 
 ```bash
 curl -H "Authorization: Bearer $CRON_SECRET" https://your-app.example/api/worker
 ```
+
+In the last 15 minutes of voting, votes go to the contract at once instead of waiting for the worker.
 
 If it stops, no stake is lost. The promise page shows buttons to deliver votes and trigger the payout from any wallet.
 
