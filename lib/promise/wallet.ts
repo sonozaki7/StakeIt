@@ -1,0 +1,139 @@
+import {
+  createPublicClient,
+  createWalletClient,
+  custom,
+  http,
+  UserRejectedRequestError,
+  BaseError,
+  ContractFunctionRevertedError,
+  InsufficientFundsError,
+  type Account,
+  type Address,
+  type Chain,
+  type EIP1193Provider,
+  type Hex,
+  type Transport,
+  type WalletClient,
+} from 'viem';
+import { mnemonicToAccount } from 'viem/accounts';
+import { stakeItAbi } from './abi';
+import { getChain, getContractAddress, IS_DEMO, PUBLIC_RPC_URL } from './config';
+import type { ContractTerms } from './terms';
+import type { PromiseView } from './types';
+
+declare global {
+  interface Window {
+    ethereum?: EIP1193Provider;
+  }
+}
+
+type Wallet = WalletClient<Transport, Chain, Account>;
+
+/** Asks the browser wallet to connect. The local demo has a built-in test wallet instead. */
+export async function connectWallet(): Promise<Wallet> {
+  const chain = getChain();
+  if (IS_DEMO) {
+    // Foundry's public test phrase. Everyone knows it, so it must never hold real coins.
+    const account = mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex: 3 });
+    return createWalletClient({ account, chain, transport: http(PUBLIC_RPC_URL) });
+  }
+
+  const provider = window.ethereum;
+  if (!provider) throw new Error('You need a browser wallet, such as MetaMask, to do this.');
+  const [address] = await createWalletClient({ chain, transport: custom(provider) }).requestAddresses();
+  const wallet = createWalletClient({ account: address, chain, transport: custom(provider) });
+  if ((await wallet.getChainId()) !== chain.id) {
+    try {
+      await wallet.switchChain({ id: chain.id });
+    } catch (error) {
+      if (error instanceof UserRejectedRequestError) throw error;
+      await wallet.addChain({ chain });
+      await wallet.switchChain({ id: chain.id });
+    }
+  }
+  return wallet as Wallet;
+}
+
+const reader = () => createPublicClient({ chain: getChain(), transport: http(PUBLIC_RPC_URL) });
+
+async function confirm(hash: Hex): Promise<Hex> {
+  const receipt = await reader().waitForTransactionReceipt({ hash });
+  if (receipt.status !== 'success') throw new Error('The network refused the transaction. Nothing changed.');
+  return hash;
+}
+
+const contract = () => ({ address: getContractAddress(), abi: stakeItAbi }) as const;
+
+/** Sends the stake to the contract. `onSent` gets the transaction before it is confirmed. */
+export async function lockStake(
+  wallet: Wallet,
+  terms: ContractTerms,
+  judges: Address[],
+  stakeWei: bigint,
+  onSent: (tx: Hex) => void
+): Promise<Hex> {
+  const { request } = await reader().simulateContract({
+    ...contract(),
+    functionName: 'commit',
+    args: [terms, judges],
+    value: stakeWei,
+    account: wallet.account,
+  });
+  const hash = await wallet.writeContract(request);
+  onSent(hash);
+  return confirm(hash);
+}
+
+export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promise<Hex> {
+  const votes = promise.votes
+    .filter((vote) => !vote.delivered)
+    .map((vote) => ({
+      referee: vote.address,
+      commitmentId: BigInt(promise.commitmentId as string),
+      period: vote.period,
+      kept: vote.kept,
+      revision: BigInt(vote.revision),
+      signature: vote.signature,
+    }));
+  const { request } = await reader().simulateContract({
+    ...contract(),
+    functionName: 'submitVotes',
+    args: [votes],
+    account: wallet.account,
+  });
+  return confirm(await wallet.writeContract(request));
+}
+
+export async function settle(wallet: Wallet, commitmentId: string): Promise<Hex> {
+  const { request } = await reader().simulateContract({
+    ...contract(),
+    functionName: 'settle',
+    args: [BigInt(commitmentId)],
+    account: wallet.account,
+  });
+  return confirm(await wallet.writeContract(request));
+}
+
+const REASONS: Record<string, string> = {
+  InvalidStake: 'This stake is larger than the contract allows.',
+  InvalidDestination: 'The stake cannot go to that address.',
+  InvalidReferee: 'A judge cannot be you, or the address that gets the stake.',
+  AlreadySettled: 'This promise is already paid out.',
+  TooEarly: 'It is too early for that.',
+  VotingClosed: 'Voting is closed.',
+  PaymentFailed: 'The receiving address refused the payment.',
+};
+
+/** Turns wallet and contract errors into something a person can act on. */
+export function explainError(error: unknown): string {
+  if (error instanceof BaseError) {
+    if (error.walk((e) => e instanceof UserRejectedRequestError)) return 'You cancelled it in your wallet.';
+    if (error.walk((e) => e instanceof InsufficientFundsError)) return 'Your wallet does not have enough test ETH.';
+    const revert = error.walk((e) => e instanceof ContractFunctionRevertedError);
+    if (revert instanceof ContractFunctionRevertedError) {
+      return REASONS[revert.data?.errorName ?? ''] ?? 'The contract refused this.';
+    }
+    return error.shortMessage;
+  }
+  return error instanceof Error ? error.message : 'Something went wrong. Please try again.';
+}

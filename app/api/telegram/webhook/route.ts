@@ -11,9 +11,13 @@ export async function POST(request: NextRequest): Promise<Response> {
   }
 
   try {
-    // Loaded here because creating the bot needs a token.
-    const { handleTelegramWebhook } = await import('@/lib/telegram');
-    return await handleTelegramWebhook(request);
+    if (process.env.LEGACY_BAHT_BOT === '1') {
+      // The first prototype's bot, with PromptPay stakes. Off unless you ask for it.
+      const { handleTelegramWebhook } = await import('@/lib/telegram');
+      return await handleTelegramWebhook(request);
+    }
+    const { handleTelegramUpdate } = await import('@/lib/promise/telegram');
+    return await handleTelegramUpdate(request, process.env.TELEGRAM_BOT_TOKEN);
   } catch (error) {
     console.error('Telegram webhook error:', error);
     return NextResponse.json({ success: false, error: 'Webhook failed' }, { status: 500 });

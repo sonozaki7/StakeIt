@@ -1,0 +1,232 @@
+import 'server-only';
+import type { Address, Hex } from 'viem';
+import type { ImageKind } from '@/lib/image';
+import { getClient, signPhotos, uploadProgressPhoto } from '@/lib/supabase';
+import { getContractAddress, getChain, MAX_FRIENDS } from './config';
+import type { FailureKind, PromiseTerms } from './terms';
+
+export interface PromiseRow {
+  id: string;
+  owner_token_hash: string;
+  invite_code: string;
+  owner_name: string;
+  title: string;
+  salt: Hex;
+  goal_hash: Hex;
+  period_seconds: number;
+  voting_seconds: number;
+  lock_seconds: number;
+  periods: number;
+  required_kept: number;
+  failure_kind: FailureKind;
+  failure_address: Address | null;
+  stake_wei: string;
+  telegram_chat_id: string | null;
+  chain_id: number | null;
+  contract_address: string | null;
+  commitment_id: number | null;
+  lock_tx: Hex | null;
+  locked_at: string | null;
+  settled_at: string | null;
+  created_at: string;
+}
+
+export interface FriendRow {
+  promise_id: string;
+  address: Address;
+  name: string;
+  seat: number;
+}
+
+export interface VoteRow {
+  promise_id: string;
+  period: number;
+  address: Address;
+  kept: boolean;
+  revision: number;
+  signature: Hex;
+}
+
+export interface EvidenceRow {
+  id: string;
+  promise_id: string;
+  period: number;
+  note: string;
+  photo_path: string | null;
+  created_at: string;
+}
+
+export type MessageKind = 'invite' | 'locked' | 'vote' | 'settled';
+
+const UNIQUE_VIOLATION = '23505';
+// numeric and bigint columns are read as text, so no digits are lost.
+const PROMISE_COLUMNS = '*, stake_wei::text';
+
+export function termsOf(row: PromiseRow): PromiseTerms {
+  return {
+    goalHash: row.goal_hash,
+    periodSeconds: row.period_seconds,
+    votingSeconds: row.voting_seconds,
+    lockSeconds: row.lock_seconds,
+    periods: row.periods,
+    requiredKept: row.required_kept,
+    failureKind: row.failure_kind,
+    failureAddress: row.failure_address,
+  };
+}
+
+export type NewPromise = Omit<
+  PromiseRow,
+  'chain_id' | 'contract_address' | 'commitment_id' | 'lock_tx' | 'locked_at' | 'settled_at' | 'created_at'
+>;
+
+export async function insertPromise(row: NewPromise): Promise<void> {
+  const { error } = await getClient().from('promises').insert(row);
+  if (error) throw error;
+}
+
+export async function findPromise(id: string): Promise<PromiseRow | null> {
+  const { data, error } = await getClient().from('promises').select(PROMISE_COLUMNS).eq('id', id).maybeSingle();
+  if (error) throw error;
+  return data as unknown as PromiseRow | null;
+}
+
+/** Locked promises on this chain and contract that are not paid out yet. */
+export async function listOpenPromises(limit: number): Promise<PromiseRow[]> {
+  const { data, error } = await getClient()
+    .from('promises')
+    .select(PROMISE_COLUMNS)
+    .not('locked_at', 'is', null)
+    .is('settled_at', null)
+    .eq('chain_id', getChain().id)
+    .eq('contract_address', getContractAddress())
+    .order('locked_at')
+    .limit(limit);
+  if (error) throw error;
+  return data as unknown as PromiseRow[];
+}
+
+export async function markLocked(id: string, commitmentId: bigint, tx: Hex): Promise<boolean> {
+  const { data, error } = await getClient()
+    .from('promises')
+    .update({
+      chain_id: getChain().id,
+      contract_address: getContractAddress(),
+      commitment_id: Number(commitmentId),
+      lock_tx: tx,
+      locked_at: new Date().toISOString(),
+    })
+    .eq('id', id)
+    .is('locked_at', null)
+    .select('id');
+  if (error) throw error;
+  return data.length === 1;
+}
+
+export async function markSettled(id: string): Promise<void> {
+  const { error } = await getClient()
+    .from('promises')
+    .update({ settled_at: new Date().toISOString() })
+    .eq('id', id)
+    .is('settled_at', null);
+  if (error) throw error;
+}
+
+export async function listFriends(promiseId: string): Promise<FriendRow[]> {
+  const { data, error } = await getClient().from('promise_friends').select('*').eq('promise_id', promiseId).order('seat');
+  if (error) throw error;
+  return data as FriendRow[];
+}
+
+export type JoinResult = 'joined' | 'already-joined' | 'full';
+
+/** The database allows one friend per seat, so two people joining at once cannot overfill it. */
+export async function addFriend(promiseId: string, address: Address, name: string): Promise<JoinResult> {
+  for (let attempt = 0; attempt < MAX_FRIENDS; attempt++) {
+    const friends = await listFriends(promiseId);
+    if (friends.some((friend) => friend.address === address)) return 'already-joined';
+    const taken = new Set(friends.map((friend) => friend.seat));
+    const seat = Array.from({ length: MAX_FRIENDS }, (_, i) => i + 1).find((n) => !taken.has(n));
+    if (!seat) return 'full';
+    const { error } = await getClient().from('promise_friends').insert({ promise_id: promiseId, address, name, seat });
+    if (!error) return 'joined';
+    if (error.code !== UNIQUE_VIOLATION) throw error;
+  }
+  return 'full';
+}
+
+export async function removeFriend(promiseId: string, address: Address): Promise<void> {
+  const { error } = await getClient().from('promise_friends').delete().eq('promise_id', promiseId).eq('address', address);
+  if (error) throw error;
+}
+
+export async function listVotes(promiseId: string): Promise<VoteRow[]> {
+  const { data, error } = await getClient().from('promise_votes').select('*').eq('promise_id', promiseId).order('period');
+  if (error) throw error;
+  return data as VoteRow[];
+}
+
+/** Returns false if a newer version of this vote is already saved. */
+export async function saveVote(vote: VoteRow): Promise<boolean> {
+  const { data, error } = await getClient().rpc('save_vote', {
+    p_promise_id: vote.promise_id,
+    p_period: vote.period,
+    p_address: vote.address,
+    p_kept: vote.kept,
+    p_revision: vote.revision,
+    p_signature: vote.signature,
+  });
+  if (error) throw error;
+  return data as boolean;
+}
+
+export interface Evidence {
+  id: string;
+  period: number;
+  note: string;
+  photoUrl: string | null;
+  createdAt: string;
+}
+
+export async function listEvidence(promiseId: string): Promise<Evidence[]> {
+  const { data, error } = await getClient()
+    .from('promise_evidence')
+    .select('*')
+    .eq('promise_id', promiseId)
+    .order('created_at');
+  if (error) throw error;
+  const rows = data as EvidenceRow[];
+  const links = await signPhotos(rows.flatMap((row) => (row.photo_path ? [row.photo_path] : [])));
+  return rows.map((row) => ({
+    id: row.id,
+    period: row.period,
+    note: row.note,
+    photoUrl: row.photo_path ? links.get(row.photo_path) ?? null : null,
+    createdAt: row.created_at,
+  }));
+}
+
+export async function addEvidence(
+  promiseId: string,
+  period: number,
+  note: string,
+  photo: { bytes: Buffer; kind: ImageKind } | null
+): Promise<void> {
+  const photoPath = photo ? await uploadProgressPhoto(promiseId, photo.bytes, photo.kind) : null;
+  const { error } = await getClient()
+    .from('promise_evidence')
+    .insert({ promise_id: promiseId, period, note, photo_path: photoPath });
+  if (error) throw error;
+}
+
+/** Claims a message before sending it. Returns false if it was already claimed. */
+export async function claimMessage(promiseId: string, kind: MessageKind, period = 0): Promise<boolean> {
+  const { error } = await getClient().from('promise_messages').insert({ promise_id: promiseId, kind, period });
+  if (!error) return true;
+  if (error.code === UNIQUE_VIOLATION) return false;
+  throw error;
+}
+
+export async function releaseMessage(promiseId: string, kind: MessageKind, period = 0): Promise<void> {
+  await getClient().from('promise_messages').delete().match({ promise_id: promiseId, kind, period });
+}

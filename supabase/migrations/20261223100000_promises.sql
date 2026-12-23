@@ -1,0 +1,126 @@
+-- Promises backed by a stake in the smart contract.
+--
+-- The contract decides who gets the stake. These tables hold only what does not
+-- belong on a public chain (the text, names, evidence) and signed votes waiting
+-- to be delivered. If this database is lost, no stake is lost with it.
+
+create table public.promises (
+    id uuid primary key default gen_random_uuid(),
+    owner_token_hash text not null,
+    invite_code text not null,
+    owner_name text not null check (char_length(owner_name) between 1 and 40),
+    title text not null check (char_length(title) between 1 and 140),
+
+    -- The contract stores keccak256(title, salt), so nobody can guess the title.
+    salt text not null,
+    goal_hash text not null unique,
+
+    period_seconds integer not null check (period_seconds between 60 and 2678400),
+    voting_seconds integer not null check (voting_seconds between 60 and 2592000),
+    lock_seconds integer not null default 0 check (lock_seconds between 0 and 126144000),
+    periods smallint not null check (periods between 1 and 52),
+    required_kept smallint not null check (required_kept between 1 and periods),
+    failure_kind text not null check (failure_kind in ('address', 'burn', 'lock')),
+    failure_address text,
+    stake_wei numeric(30, 0) not null check (stake_wei > 0),
+
+    telegram_chat_id text,
+
+    -- Filled in once the stake is locked and the server has checked it on chain.
+    chain_id integer,
+    contract_address text,
+    commitment_id bigint,
+    lock_tx text,
+    locked_at timestamptz,
+    settled_at timestamptz,
+
+    created_at timestamptz not null default now(),
+    check ((failure_kind = 'address') = (failure_address is not null)),
+    check ((failure_kind = 'lock') = (lock_seconds > 0)),
+    unique (chain_id, contract_address, commitment_id)
+);
+
+-- The worker looks for promises that are locked and not paid out yet.
+create index promises_open_idx on public.promises (locked_at) where locked_at is not null and settled_at is null;
+
+-- Friends who judge. Their voting key stays in their own browser.
+create table public.promise_friends (
+    promise_id uuid not null references public.promises (id) on delete cascade,
+    address text not null,
+    name text not null check (char_length(name) between 1 and 40),
+    seat smallint not null check (seat between 1 and 9),
+    joined_at timestamptz not null default now(),
+    primary key (promise_id, address),
+    unique (promise_id, seat)
+);
+
+create table public.promise_votes (
+    promise_id uuid not null,
+    period smallint not null check (period >= 0),
+    address text not null,
+    kept boolean not null,
+    revision bigint not null check (revision > 0),
+    signature text not null,
+    signed_at timestamptz not null default now(),
+    primary key (promise_id, period, address),
+    foreign key (promise_id, address) references public.promise_friends (promise_id, address) on delete cascade
+);
+
+create table public.promise_evidence (
+    id uuid primary key default gen_random_uuid(),
+    promise_id uuid not null references public.promises (id) on delete cascade,
+    period smallint not null check (period >= 0),
+    note text not null default '' check (char_length(note) <= 1000),
+    photo_path text,
+    created_at timestamptz not null default now(),
+    check (note <> '' or photo_path is not null)
+);
+
+create index promise_evidence_promise_idx on public.promise_evidence (promise_id, period);
+
+-- One row per Telegram message, so that nothing is announced twice.
+create table public.promise_messages (
+    promise_id uuid not null references public.promises (id) on delete cascade,
+    kind text not null check (kind in ('invite', 'locked', 'vote', 'settled')),
+    period smallint not null default 0,
+    sent_at timestamptz not null default now(),
+    primary key (promise_id, kind, period)
+);
+
+-- Keeps the newest version of a vote, even when two arrive at once.
+create function public.save_vote(
+    p_promise_id uuid, p_period smallint, p_address text, p_kept boolean, p_revision bigint, p_signature text
+)
+returns boolean
+language sql
+set search_path = ''
+as $$
+    with saved as (
+        insert into public.promise_votes as v (promise_id, period, address, kept, revision, signature)
+        values (p_promise_id, p_period, p_address, p_kept, p_revision, p_signature)
+        on conflict (promise_id, period, address) do update
+            set kept = excluded.kept,
+                revision = excluded.revision,
+                signature = excluded.signature,
+                signed_at = now()
+            where excluded.revision > v.revision
+        returning 1
+    )
+    select exists (select 1 from saved);
+$$;
+
+-- New functions can be called by everyone unless we say otherwise.
+revoke all on function public.save_vote(uuid, smallint, text, boolean, bigint, text) from public, anon, authenticated;
+grant execute on function public.save_vote(uuid, smallint, text, boolean, bigint, text) to service_role;
+
+alter table public.promises enable row level security;
+alter table public.promise_friends enable row level security;
+alter table public.promise_votes enable row level security;
+alter table public.promise_evidence enable row level security;
+alter table public.promise_messages enable row level security;
+
+revoke all on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages
+    from anon, authenticated;
+grant select, insert, update, delete
+    on public.promises, public.promise_friends, public.promise_votes, public.promise_evidence, public.promise_messages
+    to service_role;
