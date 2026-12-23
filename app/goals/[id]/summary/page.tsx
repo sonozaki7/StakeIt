@@ -3,12 +3,12 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { GoalWithDetails } from '@/types';
+import { PublicGoal } from '@/types';
 
 export default function GoalSummaryPage(): React.ReactElement {
   const params = useParams();
   const id = params.id as string;
-  const [goal, setGoal] = useState<GoalWithDetails | null>(null);
+  const [goal, setGoal] = useState<PublicGoal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -234,9 +234,6 @@ export default function GoalSummaryPage(): React.ReactElement {
                             )}
                             <div className="flex items-center gap-2 text-xs text-gray-400 dark:text-gray-500">
                               <span>{new Date(update.submitted_at).toLocaleDateString()}</span>
-                              {update.location_lat != null && (
-                                <span>📍 {update.location_lat.toFixed(2)}, {update.location_lng?.toFixed(2)}</span>
-                              )}
                             </div>
                           </div>
                         </div>

@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
+import type { ImageKind } from '@/lib/image';
+import type { PaidCharge } from '@/lib/omise';
 import {
   Goal,
   GoalWithDetails,
@@ -17,7 +19,7 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 export const supabase = supabaseUrl && supabaseKey
-  ? createClient(supabaseUrl, supabaseKey)
+  ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } })
   : null;
 
 function getClient() {
@@ -54,6 +56,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<Goal> {
         zk_threshold_type: data.zkThresholdType || null,
         hold_months: data.holdMonths || null,
         frozen_balance_thb: data.frozenBalanceThb || 0,
+        owner_token_hash: data.ownerTokenHash || null,
       })
       .select()
       .single();
@@ -563,7 +566,7 @@ export async function getProgressUpdates(goalId: string): Promise<ProgressUpdate
       .order('submitted_at', { ascending: true });
 
     if (error) throw error;
-    return (data as ProgressUpdate[]) || [];
+    return await Promise.all(((data as ProgressUpdate[]) || []).map(withSignedPhotos));
   } catch (error) {
     console.error('Error getting progress updates:', error);
     throw error;
@@ -616,39 +619,37 @@ export async function updateProgressUpdate(
   }
 }
 
-export async function uploadProgressPhoto(
-  goalId: string,
-  userId: string,
-  fileBuffer: Buffer,
-  fileName: string
-): Promise<string> {
-  try {
-    const path = `${goalId}/${userId}/${Date.now()}_${fileName}`;
-    const { error } = await getClient()
-      .storage
-      .from('progress-photos')
-      .upload(path, fileBuffer, {
-        contentType: 'image/jpeg',
-        upsert: false,
-      });
+const PHOTO_BUCKET = 'progress-photos';
+const PHOTO_LINK_SECONDS = 60 * 60;
 
-    if (error) throw error;
+/** Saves a photo in the private bucket and returns its path, not a link. */
+export async function uploadProgressPhoto(goalId: string, photo: Buffer, kind: ImageKind): Promise<string> {
+  const path = `${goalId}/${crypto.randomUUID()}.${kind.extension}`;
+  const { error } = await getClient()
+    .storage
+    .from(PHOTO_BUCKET)
+    .upload(path, photo, { contentType: kind.mime, upsert: false });
 
-    const { data: urlData } = getClient()
-      .storage
-      .from('progress-photos')
-      .getPublicUrl(path);
-
-    return urlData.publicUrl;
-  } catch (error) {
+  if (error) {
     console.error('Error uploading progress photo:', error);
     throw error;
   }
+  return path;
 }
 
-// ============================================================
-// PAYMENTS
-// ============================================================
+/** Swaps stored photo paths for links that expire after an hour. */
+async function withSignedPhotos(update: ProgressUpdate): Promise<ProgressUpdate> {
+  if (update.photo_urls.length === 0) return update;
+
+  // Rows from before the bucket was private hold a full public link.
+  const paths = update.photo_urls.map((stored) => stored.split(`/${PHOTO_BUCKET}/`).pop() as string);
+  const { data, error } = await getClient().storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS);
+  if (error) {
+    console.error('Error signing photo links:', error);
+    return { ...update, photo_urls: [] };
+  }
+  return { ...update, photo_urls: data.flatMap((link) => (link.signedUrl ? [link.signedUrl] : [])) };
+}
 
 // ============================================================
 // ZK VERIFICATIONS
@@ -741,51 +742,58 @@ export async function getZkVerification(
 // PAYMENTS
 // ============================================================
 
-export async function completePayment(chargeId: string): Promise<Payment | null> {
+/**
+ * Starts the goal that a confirmed charge paid for. Returns the goal only when
+ * this call started it, so a repeated webhook does nothing.
+ */
+export async function completePayment(charge: PaidCharge): Promise<Goal | null> {
   try {
-    // Find payment by charge ID
-    const { data: payment, error: findError } = await getClient()
+    const { data: payment, error: paymentError } = await getClient()
       .from('payments')
       .select('*')
-      .eq('omise_charge_id', chargeId)
-      .single();
+      .eq('omise_charge_id', charge.chargeId)
+      .maybeSingle();
 
-    if (findError) {
-      if (findError.code === 'PGRST116') return null;
-      throw findError;
+    if (paymentError) throw paymentError;
+    if (!payment) {
+      console.error(`Paid charge ${charge.chargeId} does not belong to any goal`);
+      return null;
+    }
+    if (payment.amount_thb !== charge.amountThb) {
+      console.error(`Charge ${charge.chargeId} paid ${charge.amountThb} THB, expected ${payment.amount_thb}`);
+      return null;
     }
 
-    // Update payment status
-    const { data: updated, error: updateError } = await getClient()
+    const { error: updateError } = await getClient()
       .from('payments')
-      .update({
-        status: 'completed',
-        completed_at: new Date().toISOString(),
-      })
+      .update({ status: 'completed', completed_at: new Date().toISOString() })
       .eq('id', payment.id)
-      .select()
-      .single();
-
+      .eq('status', 'pending');
     if (updateError) throw updateError;
 
-    // Activate the goal
-    const now = new Date();
-
-    // Get goal to find duration
     const goal = await getGoal(payment.goal_id);
-    if (goal) {
-      const goalEndDate = new Date(now);
-      goalEndDate.setDate(goalEndDate.getDate() + 7 * goal.duration_weeks);
+    if (!goal) return null;
 
-      await updateGoal(payment.goal_id, {
+    const start = new Date();
+    const end = new Date(start);
+    end.setDate(end.getDate() + 7 * goal.duration_weeks);
+
+    // Matching on the status lets only one of two simultaneous calls start the goal.
+    const { data: started, error: goalError } = await getClient()
+      .from('goals')
+      .update({
         status: 'active',
-        start_date: now.toISOString(),
-        end_date: goalEndDate.toISOString(),
+        start_date: start.toISOString(),
+        end_date: end.toISOString(),
         current_week: 1,
-      } as Partial<Goal>);
-    }
+      })
+      .eq('id', goal.id)
+      .eq('status', 'pending_payment')
+      .select()
+      .maybeSingle();
+    if (goalError) throw goalError;
 
-    return updated as Payment;
+    return (started as Goal) || null;
   } catch (error) {
     console.error('Error completing payment:', error);
     throw error;

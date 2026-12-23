@@ -1,5 +1,15 @@
-import { ReclaimProofRequest } from '@reclaimprotocol/js-sdk';
+import { ReclaimProofRequest, verifyProof as verifySignature, type Proof } from '@reclaimprotocol/js-sdk';
 import { ReclaimProvider, ReclaimProof } from '@/types';
+
+/**
+ * zkTLS checks are switched off. Before this can be true:
+ *   - read the goal, week and value from the signed context. The callback reads
+ *     fields the signature does not cover.
+ *   - check that the proof comes from the provider the goal asked for.
+ *   - measure progress during the goal. A total such as "XP ever earned" passes
+ *     on day one.
+ */
+export const ZKTLS_ENABLED: boolean = false;
 
 const RECLAIM_APP_ID = process.env.RECLAIM_APP_ID || '';
 const RECLAIM_APP_SECRET = process.env.RECLAIM_APP_SECRET || '';
@@ -39,6 +49,7 @@ export const RECLAIM_PROVIDERS: Record<string, ReclaimProvider> = {
  * Find matching Reclaim provider for a goal name
  */
 export function findProviderForGoal(goalName: string): ReclaimProvider | null {
+  if (!ZKTLS_ENABLED) return null;
   const lowerGoal = goalName.toLowerCase();
 
   for (const provider of Object.values(RECLAIM_PROVIDERS)) {
@@ -97,8 +108,7 @@ export async function verifyProof(proofData: ReclaimProof): Promise<{
   error?: string;
 }> {
   try {
-    const { Reclaim } = await import('@reclaimprotocol/js-sdk');
-    const isValid = await Reclaim.verifySignedProof(proofData);
+    const isValid = await verifySignature(proofData as unknown as Proof);
 
     if (!isValid) {
       return { valid: false, error: 'Invalid proof signature' };

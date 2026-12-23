@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createVerificationRequest, findProviderForGoal } from '@/lib/reclaim';
+import { createVerificationRequest, findProviderForGoal, ZKTLS_ENABLED } from '@/lib/reclaim';
 import { getGoal, createZkVerification } from '@/lib/supabase';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!ZKTLS_ENABLED) {
+    return NextResponse.json({ success: false, error: 'zkTLS checks are switched off' }, { status: 503 });
+  }
+
   try {
     const { goalId, weekNumber } = await request.json();
 

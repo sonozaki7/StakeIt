@@ -1,12 +1,12 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import localFont from 'next/font/local';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'] });
+const geist = localFont({ src: './fonts/GeistVF.woff', weight: '100 900' });
 
 export const metadata: Metadata = {
   title: 'StakeIt - Commitment Contracts',
-  description: 'Put your money where your mouth is. Create commitment contracts with friends as referees.',
+  description: 'Put something real behind the promises you make to yourself.',
 };
 
 export default function RootLayout({
@@ -16,7 +16,7 @@ export default function RootLayout({
 }>): React.ReactElement {
   return (
     <html lang="en">
-      <body className={`${inter.className} antialiased`}>
+      <body className={`${geist.className} antialiased`}>
         {children}
       </body>
     </html>

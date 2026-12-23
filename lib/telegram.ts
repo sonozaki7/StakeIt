@@ -18,7 +18,6 @@ import {
   updateWeeklyResult,
   updateGoal,
   createPayment,
-  getActiveGoalCountForUserInGroup,
   deleteGoalsByUserInGroup,
   createProgressUpdate,
   uploadProgressPhoto,
@@ -28,10 +27,13 @@ import {
 } from '@/lib/supabase';
 import { createPromptPayCharge } from '@/lib/omise';
 import { parseExifFromBuffer, isTimestampRecent } from '@/lib/exif';
+import { parseDuration } from '@/lib/duration';
+import { detectImage } from '@/lib/image';
 import {
   findProviderForGoal,
   createTelegramVerificationLink,
   RECLAIM_PROVIDERS,
+  ZKTLS_ENABLED,
 } from '@/lib/reclaim';
 import { getBaseScanUrl } from '@/lib/thirdweb';
 import { Goal, Platform, PenaltyType } from '@/types';
@@ -265,14 +267,14 @@ async function handleConvApp(ctx: CallbackCtx, userId: string, appIdx: number): 
 
   const keyboard = new InlineKeyboard();
   app.metrics.forEach((metric, idx) => {
-    const zkBadge = metric.reclaimProviderKey ? ' 🔐' : '';
+    const zkBadge = ZKTLS_ENABLED && metric.reclaimProviderKey ? ' 🔐' : '';
     keyboard.text(`${metric.emoji} ${metric.label}${zkBadge}`, `gm_${userId}_${idx}`).row();
   });
   keyboard.text('⬅️ Back', `gb_${userId}_app`).text('❌ Cancel', `gx_${userId}`);
 
   try {
     await ctx.editMessageText(
-      `${app.emoji} *${app.name}* — ${app.tagline}\n\nWhat's your goal?\n\n🔐 = auto-verified via zkTLS`,
+      `${app.emoji} *${app.name}* — ${app.tagline}\n\nWhat's your goal?`,
       { parse_mode: 'Markdown', reply_markup: keyboard }
     );
   } catch { /* ok */ }
@@ -375,14 +377,13 @@ async function handleConvTarget(ctx: CallbackCtx, userId: string, targetStr: str
 
 async function showDurationButtons(ctx: CallbackCtx, userId: string, state: ConversationState, app: AppDef, metric: MetricDef): Promise<void> {
   const keyboard = new InlineKeyboard()
-    .text('3 days', `gd_${userId}_3d`)
-    .text('7 days', `gd_${userId}_7d`)
+    .text('1 week', `gd_${userId}_1w`)
     .row()
     .text('2 weeks', `gd_${userId}_2w`)
     .text('4 weeks', `gd_${userId}_4w`)
     .row()
-    .text('1 month', `gd_${userId}_1m`)
-    .text('3 months', `gd_${userId}_3m`)
+    .text('8 weeks', `gd_${userId}_8w`)
+    .text('12 weeks', `gd_${userId}_12w`)
     .row()
     .text('✏️ Custom', `gd_${userId}_c`)
     .row()
@@ -429,7 +430,7 @@ async function handleConvDuration(ctx: CallbackCtx, userId: string, durationCode
 
     const sent = await bot.api.sendMessage(
       chatId,
-      `${app.emoji} ${app.name} > ${metric.emoji} ${metric.label}\n🎯 ${state.target} ${metric.unit}\n\n✏️ Enter custom duration (e.g. 30d, 6w, 2mon):`,
+      `${app.emoji} ${app.name} > ${metric.emoji} ${metric.label}\n🎯 ${state.target} ${metric.unit}\n\n✏️ Enter custom duration in weeks (for example 6w):`,
       { reply_markup: { force_reply: true, selective: true } }
     );
     state.botPromptMessageId = sent.message_id;
@@ -437,14 +438,7 @@ async function handleConvDuration(ctx: CallbackCtx, userId: string, durationCode
     return;
   }
 
-  // Map button codes to parseDuration-compatible strings
-  const codeMap: Record<string, string> = {
-    '3d': '3d', '7d': '7d',
-    '2w': '2w', '4w': '4w',
-    '1m': '1mon', '3m': '3mon',
-  };
-  const durationInput = codeMap[durationCode] || durationCode;
-  const parsed = parseDuration(durationInput);
+  const parsed = parseDuration(durationCode);
   if (!parsed) {
     await ctx.answerCallbackQuery({ text: '❌ Invalid duration.' });
     return;
@@ -733,7 +727,7 @@ function getPenaltyLabel(penaltyType?: PenaltyType): string {
 }
 
 async function showConfirmation(ctx: CallbackCtx, userId: string, state: ConversationState, app: AppDef, metric: MetricDef): Promise<void> {
-  const zkBadge = metric.reclaimProviderKey
+  const zkBadge = ZKTLS_ENABLED && metric.reclaimProviderKey
     ? '\n🔐 Verification: *zkTLS (automatic)*'
     : '\n📋 Verification: *Manual (photos + friend voting)*';
 
@@ -899,14 +893,14 @@ async function handleConvBack(ctx: CallbackCtx, userId: string, target: string):
     const app = APP_CATALOG[state.appIndex];
     const keyboard = new InlineKeyboard();
     app.metrics.forEach((metric, idx) => {
-      const zkBadge = metric.reclaimProviderKey ? ' 🔐' : '';
+      const zkBadge = ZKTLS_ENABLED && metric.reclaimProviderKey ? ' 🔐' : '';
       keyboard.text(`${metric.emoji} ${metric.label}${zkBadge}`, `gm_${userId}_${idx}`).row();
     });
     keyboard.text('⬅️ Back', `gb_${userId}_app`).text('❌ Cancel', `gx_${userId}`);
 
     try {
       await ctx.editMessageText(
-        `${app.emoji} *${app.name}* — ${app.tagline}\n\nWhat's your goal?\n\n🔐 = auto-verified via zkTLS`,
+        `${app.emoji} *${app.name}* — ${app.tagline}\n\nWhat's your goal?`,
         { parse_mode: 'Markdown', reply_markup: keyboard }
       );
     } catch { /* ok */ }
@@ -1088,14 +1082,13 @@ async function handleConversationReply(
     state.startedAt = Date.now();
 
     const keyboard = new InlineKeyboard()
-      .text('3 days', `gd_${userId}_3d`)
-      .text('7 days', `gd_${userId}_7d`)
+      .text('1 week', `gd_${userId}_1w`)
       .row()
       .text('2 weeks', `gd_${userId}_2w`)
       .text('4 weeks', `gd_${userId}_4w`)
       .row()
-      .text('1 month', `gd_${userId}_1m`)
-      .text('3 months', `gd_${userId}_3m`)
+      .text('8 weeks', `gd_${userId}_8w`)
+      .text('12 weeks', `gd_${userId}_12w`)
       .row()
       .text('✏️ Custom', `gd_${userId}_c`)
       .row()
@@ -1159,7 +1152,7 @@ async function handleConversationReply(
     state.startedAt = Date.now();
 
     const goalName = buildGoalName(app, metric, state.target!);
-    const zkBadge = metric.reclaimProviderKey
+    const zkBadge = ZKTLS_ENABLED && metric.reclaimProviderKey
       ? '\n🔐 Verification: *zkTLS (automatic)*'
       : '\n📋 Verification: *Manual (photos + friend voting)*';
     const penaltyLabel = getPenaltyLabel(state.penaltyType);
@@ -1226,48 +1219,6 @@ async function sendQrCode(
 // ============================================================
 // COMMAND PARSER
 // ============================================================
-
-// ============================================================
-// DURATION PARSER (supports days, weeks, months)
-// ============================================================
-
-interface ParsedDuration {
-  weeks: number;
-  label: string;
-}
-
-/**
- * Parse a duration string like "4", "4w", "30d", "2mon".
- * Bare number defaults to weeks for backward compatibility.
- *
- *  d / day / days       → ceil(value / 7) weeks
- *  w / week / weeks     → value weeks  (default)
- *  mon / month / months → value × 4 weeks
- */
-function parseDuration(input: string): ParsedDuration | null {
-  const match = input.match(/^(\d+)\s*(d|day|days|w|week|weeks|mon|month|months)?$/i);
-  if (!match) return null;
-
-  const value = parseInt(match[1], 10);
-  if (value <= 0) return null;
-
-  const unit = (match[2] || 'w').toLowerCase();
-
-  if (unit === 'd' || unit === 'day' || unit === 'days') {
-    if (value > 365) return null;
-    return { weeks: Math.max(1, Math.ceil(value / 7)), label: `${value} day${value !== 1 ? 's' : ''}` };
-  }
-  if (unit === 'w' || unit === 'week' || unit === 'weeks') {
-    if (value > 52) return null;
-    return { weeks: value, label: `${value} week${value !== 1 ? 's' : ''}` };
-  }
-  if (unit === 'mon' || unit === 'month' || unit === 'months') {
-    if (value > 12) return null;
-    return { weeks: value * 4, label: `${value} month${value !== 1 ? 's' : ''}` };
-  }
-
-  return null;
-}
 
 // ============================================================
 // ONE-LINER COMMAND PARSERS
@@ -1405,11 +1356,11 @@ bot.command('start', async (ctx) => {
     `1. Use /stakeit to create a goal — pick an app, a metric, a target, and a deadline\n` +
     `2. Choose what happens if you fail (donate to StakeIt, freeze & restake, split to group, or charity)\n` +
     `3. Stake money via PromptPay — the money is locked until your goal is done\n` +
-    `4. Each week your progress is verified (automatically via zkTLS or by group vote)\n` +
+    `4. Each week your group votes on your progress\n` +
     `5. Hit your target? Money comes back. Fail? The penalty kicks in\n\n` +
     `*Supported apps:*\n` +
     `🦉 Duolingo · 💻 GitHub · 🧠 LeetCode · 🏃 Strava · 🧘 Headspace\n` +
-    `Apps with 🔐 use zkTLS — cryptographic proof pulled directly from the app. No screenshots, no lying.\n\n` +
+    `Post photos of your progress here so your friends can judge fairly.\n\n` +
     `*Main commands:*\n` +
     `/stakeit - Create a goal (guided step-by-step)\n` +
     `/status - View your active goals\n` +
@@ -1453,9 +1404,7 @@ bot.command('help', async (ctx) => {
     `*Profile:*\n` +
     `/name <your name> - Set or change your display name\n\n` +
     `*Verification:*\n` +
-    `/verify - Submit a zkTLS proof for your active goal\n` +
-    `/proof <goalId> - View all verification proofs for a goal\n` +
-    `/providers - List apps that support automatic zkTLS verification\n\n` +
+    `Your friends vote on each week. Post photos here to show them.\n\n` +
     `*Status & Management:*\n` +
     `/status - Your active goals with stake, week progress, and days remaining\n` +
     `/goals - All goals in this group from all members\n` +
@@ -1815,8 +1764,7 @@ bot.command('verify', async (ctx) => {
         `Options:\n` +
         `• Send a photo of your progress\n` +
         `• Share your location\n` +
-        `• Wait for weekly friend voting\n\n` +
-        `_ZKTLS works with: Duolingo, GitHub, LeetCode_`,
+        `• Wait for weekly friend voting`,
         { parse_mode: 'Markdown' }
       );
       return;
@@ -1850,6 +1798,11 @@ bot.command('verify', async (ctx) => {
 });
 
 bot.command('providers', async (ctx) => {
+  if (!ZKTLS_ENABLED) {
+    await ctx.reply('Automatic checks are switched off in this version. Your friends vote on your progress.');
+    return;
+  }
+
   const providerList = Object.values(RECLAIM_PROVIDERS)
     .map(p => `• *${p.name}*\n  Keywords: ${p.goalKeywords.slice(0, 3).join(', ')}`)
     .join('\n\n');
@@ -2223,14 +2176,13 @@ async function handleStakeAmount(
   amount: number
 ): Promise<void> {
   const keyboard = new InlineKeyboard()
-    .text('3 days', `sd_${messageId}_${amount}_3d`)
-    .text('7 days', `sd_${messageId}_${amount}_7d`)
+    .text('1 week', `sd_${messageId}_${amount}_1w`)
     .row()
     .text('2 weeks', `sd_${messageId}_${amount}_2w`)
     .text('4 weeks', `sd_${messageId}_${amount}_4w`)
     .row()
-    .text('1 month', `sd_${messageId}_${amount}_1m`)
-    .text('3 months', `sd_${messageId}_${amount}_3m`);
+    .text('8 weeks', `sd_${messageId}_${amount}_8w`)
+    .text('12 weeks', `sd_${messageId}_${amount}_12w`);
 
   await ctx.answerCallbackQuery();
   try {
@@ -2250,13 +2202,7 @@ async function handleStakeDuration(
   durationCode: string
 ): Promise<void> {
   try {
-    const codeMap: Record<string, string> = {
-      '3d': '3d', '7d': '7d',
-      '2w': '2w', '4w': '4w',
-      '1m': '1mon', '3m': '3mon',
-    };
-    const durationInput = codeMap[durationCode] || durationCode;
-    const parsed = parseDuration(durationInput);
+    const parsed = parseDuration(durationCode);
     if (!parsed) {
       await ctx.answerCallbackQuery({ text: '❌ Invalid duration' });
       return;
@@ -2501,20 +2447,21 @@ bot.on('message:photo', async (ctx) => {
     }
 
     // Upload to storage
-    const fileName = `photo_${Date.now()}.jpg`;
-    let photoUrl: string;
-    try {
-      photoUrl = await uploadProgressPhoto(userActiveGoal.id, userId, buffer, fileName);
-    } catch {
-      // If storage fails, continue without URL
-      photoUrl = '';
+    const kind = detectImage(buffer);
+    let photoPath = '';
+    if (kind) {
+      try {
+        photoPath = await uploadProgressPhoto(userActiveGoal.id, buffer, kind);
+      } catch {
+        warnings.push('The photo could not be saved');
+      }
     }
 
     // Create progress update
     await createProgressUpdate(userActiveGoal.id, {
       userId,
       weekNumber: userActiveGoal.current_week,
-      photoUrls: photoUrl ? [photoUrl] : [],
+      photoUrls: photoPath ? [photoPath] : [],
       locationLat: exif.latitude || undefined,
       locationLng: exif.longitude || undefined,
       notes: ctx.message.caption || undefined,
@@ -2653,7 +2600,7 @@ export async function notifyGoalActivated(goal: Goal): Promise<void> {
       `Goal "${goal.goal_name}" is now ACTIVE.\n` +
       `Period 1 starts now.\n` +
       frozenInfo + `\n` +
-      `Progress is verified automatically via zkTLS or system API.\n` +
+      `Post a photo here to show your progress.\n` +
       `Good luck! 💪`
     );
   } catch (error) {
