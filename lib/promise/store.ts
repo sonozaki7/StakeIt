@@ -28,6 +28,7 @@ export interface PromiseRow {
   lock_tx: Hex | null;
   locked_at: string | null;
   settled_at: string | null;
+  checked_at: string | null;
   created_at: string;
 }
 
@@ -77,7 +78,7 @@ export function termsOf(row: PromiseRow): PromiseTerms {
 
 export type NewPromise = Omit<
   PromiseRow,
-  'chain_id' | 'contract_address' | 'commitment_id' | 'lock_tx' | 'locked_at' | 'settled_at' | 'created_at'
+  'chain_id' | 'contract_address' | 'commitment_id' | 'lock_tx' | 'locked_at' | 'settled_at' | 'checked_at' | 'created_at'
 >;
 
 export async function insertPromise(row: NewPromise): Promise<void> {
@@ -91,7 +92,7 @@ export async function findPromise(id: string): Promise<PromiseRow | null> {
   return data as unknown as PromiseRow | null;
 }
 
-/** Locked promises on this chain and contract that are not paid out yet. */
+/** Locked promises that are not paid out yet, starting with those that waited longest for a check. */
 export async function listOpenPromises(limit: number): Promise<PromiseRow[]> {
   const { data, error } = await getClient()
     .from('promises')
@@ -100,7 +101,7 @@ export async function listOpenPromises(limit: number): Promise<PromiseRow[]> {
     .is('settled_at', null)
     .eq('chain_id', getChain().id)
     .eq('contract_address', getContractAddress())
-    .order('locked_at')
+    .order('checked_at', { ascending: true, nullsFirst: true })
     .limit(limit);
   if (error) throw error;
   return data as unknown as PromiseRow[];
@@ -121,6 +122,11 @@ export async function markLocked(id: string, commitmentId: bigint, tx: Hex): Pro
     .select('id');
   if (error) throw error;
   return data.length === 1;
+}
+
+export async function markChecked(id: string): Promise<void> {
+  const { error } = await getClient().from('promises').update({ checked_at: new Date().toISOString() }).eq('id', id);
+  if (error) throw error;
 }
 
 export async function markSettled(id: string): Promise<void> {

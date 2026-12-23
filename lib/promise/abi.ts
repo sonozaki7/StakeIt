@@ -26,6 +26,19 @@ export const stakeItAbi = [
   },
   {
     "type": "function",
+    "name": "MAX_CLOCK_DRIFT",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
     "name": "MAX_LOCK",
     "inputs": [],
     "outputs": [
@@ -118,6 +131,19 @@ export const stakeItAbi = [
   {
     "type": "function",
     "name": "MIN_VOTING_WINDOW",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "PAYMENT_GAS",
     "inputs": [],
     "outputs": [
       {
@@ -867,17 +893,17 @@ export const stakeItAbi = [
   },
   {
     "type": "error",
-    "name": "OutdatedVote",
-    "inputs": []
-  },
-  {
-    "type": "error",
     "name": "PaymentFailed",
     "inputs": []
   },
   {
     "type": "error",
     "name": "PeriodNotOver",
+    "inputs": []
+  },
+  {
+    "type": "error",
+    "name": "RevisionInFuture",
     "inputs": []
   },
   {

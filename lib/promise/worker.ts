@@ -10,7 +10,7 @@ import {
   type DeliverableVote,
   type OnChain,
 } from './chain';
-import { listOpenPromises, listVotes, markSettled, type PromiseRow } from './store';
+import { listOpenPromises, listVotes, markChecked, markSettled, type PromiseRow } from './store';
 import { announceSettled, askForVotes } from './telegram';
 import { finishedPeriods } from './terms';
 
@@ -74,6 +74,7 @@ export async function runWorker(limit = 100): Promise<WorkerReport> {
   for (const row of await listOpenPromises(limit)) {
     report.checked++;
     try {
+      await markChecked(row.id);
       const id = BigInt(row.commitment_id as number);
       let chain = await readCommitment(id);
 

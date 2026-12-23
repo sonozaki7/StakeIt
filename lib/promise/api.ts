@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getAddress, isAddress } from 'viem';
 import { isGoalOwner } from '@/lib/webhook-auth';
+import { getChain, getContractAddress } from './config';
 import { findPromise, type PromiseRow } from './store';
 
 export class ApiError extends Error {
@@ -33,6 +34,10 @@ export async function readJson<T extends z.ZodType>(request: NextRequest, schema
 export async function loadPromise(id: string): Promise<PromiseRow> {
   const row = z.string().uuid().safeParse(id).success ? await findPromise(id) : null;
   if (!row) throw new ApiError('Promise not found', 404);
+  // After a new deployment, the numbers on the new contract mean other promises.
+  if (row.commitment_id !== null && (row.chain_id !== getChain().id || row.contract_address !== getContractAddress())) {
+    throw new ApiError(`This promise is held by an earlier contract, ${row.contract_address}`, 410);
+  }
   return row;
 }
 

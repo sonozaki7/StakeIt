@@ -43,3 +43,7 @@ supabase/.branches/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+/cache/
+
+# browser tests
+/test-results/

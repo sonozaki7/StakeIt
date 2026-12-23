@@ -33,6 +33,7 @@ create table public.promises (
     lock_tx text,
     locked_at timestamptz,
     settled_at timestamptz,
+    checked_at timestamptz,
 
     created_at timestamptz not null default now(),
     check ((failure_kind = 'address') = (failure_address is not null)),
@@ -41,7 +42,7 @@ create table public.promises (
 );
 
 -- The worker looks for promises that are locked and not paid out yet.
-create index promises_open_idx on public.promises (locked_at) where locked_at is not null and settled_at is null;
+create index promises_open_idx on public.promises (checked_at) where locked_at is not null and settled_at is null;
 
 -- Friends who judge. Their voting key stays in their own browser.
 create table public.promise_friends (

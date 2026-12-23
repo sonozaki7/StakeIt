@@ -9,7 +9,7 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { nonceManager, privateKeyToAccount } from 'viem/accounts';
+import { privateKeyToAccount } from 'viem/accounts';
 import { stakeItAbi } from './abi';
 import { getChain, getContractAddress, PUBLIC_RPC_URL } from './config';
 import type { ContractTerms } from './terms';
@@ -25,11 +25,15 @@ export function getPublicClient(): PublicClient {
 /**
  * Pays the network fee for delivering votes and payouts. This account has no
  * special rights in the contract: it can only do what anyone else can.
+ *
+ * It sends one transaction at a time, and asks the network for each number. A
+ * local counter would leave a gap, and block everything after it, if two copies
+ * of the worker ran at once.
  */
 export function getRelayer(): WalletClient | null {
   const key = process.env.RELAYER_PRIVATE_KEY;
   if (!key) return null;
-  const account = privateKeyToAccount(key as Hex, { nonceManager });
+  const account = privateKeyToAccount(key as Hex);
   return createWalletClient({ account, chain: getChain(), transport: http(rpcUrl()) });
 }
 

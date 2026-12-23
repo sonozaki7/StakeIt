@@ -51,9 +51,9 @@ export function StakeRow({
   notes?: string[];
 }): React.ReactElement {
   return (
-    <ol className="flex flex-wrap gap-y-4 border-b-4 border-ink pb-0">
+    <ol className="grid grid-cols-[repeat(auto-fit,minmax(3.75rem,1fr))] gap-y-4">
       {states.map((state, i) => (
-        <li key={i} className="w-16 text-center sm:w-20">
+        <li key={i} className="border-b-4 border-ink text-center">
           <span className="sr-only">
             {unit} {i + 1}: {WORDS[state]}
           </span>

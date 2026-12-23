@@ -53,7 +53,7 @@ export default function HomePage(): React.ReactElement {
 
       <section className="pt-20">
         <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
-          Your own effort decides it. Nothing else does.
+          It comes down to what you do.
         </h2>
         <dl className="mt-10 grid gap-x-12 gap-y-8 sm:grid-cols-2">
           {RULES.map(([title, text]) => (
