@@ -18,6 +18,13 @@ forge script script/Deploy.s.sol --rpc-url https://sepolia.base.org --account st
 
 Note the address it prints. The deployer gets no special rights: the contract has no owner.
 
+To check it, play one kept and one broken promise with one-minute rounds. It takes about three minutes and uses a tiny
+amount of test ETH:
+
+```bash
+cd .. && CHECK_PRIVATE_KEY=0x… STAKEIT_ADDRESS=0x… RPC_URL=https://sepolia.base.org node scripts/check-network.mjs
+```
+
 ## 2. Create the database
 
 ```bash
