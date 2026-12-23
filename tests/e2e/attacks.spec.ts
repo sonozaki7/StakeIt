@@ -1,0 +1,219 @@
+// Tries to cheat the running demo through its API. Start it first: npm run demo
+import { expect, test, type APIRequestContext } from '@playwright/test';
+import { createPublicClient, createWalletClient, http, parseEther, type Address, type Hex } from 'viem';
+import { generatePrivateKey, mnemonicToAccount, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { stakeItAbi } from '../../lib/promise/abi';
+import type { PromiseView } from '../../lib/promise/types';
+
+const RPC = `http://127.0.0.1:${process.env.RPC_PORT ?? '8545'}`;
+const WEEK = 604_800;
+const chain = createPublicClient({ transport: http(RPC), pollingInterval: 200 });
+const staker = createWalletClient({
+  account: mnemonicToAccount('test test test test test test test test test test test junk', { addressIndex: 5 }),
+  transport: http(RPC),
+});
+
+const promise = {
+  ownerName: 'Mina',
+  title: 'read before bed',
+  periodSeconds: WEEK,
+  votingSeconds: 259_200,
+  periods: 2,
+  requiredKept: 2,
+  failureKind: 'burn',
+  stakeEth: '0.001',
+};
+
+interface Made {
+  id: string;
+  path: string;
+  auth: { Authorization: string };
+}
+
+async function make(request: APIRequestContext, more: object = {}): Promise<Made> {
+  const response = await request.post('/api/promises', { data: { ...promise, ...more } });
+  expect(response.status()).toBe(201);
+  const { id, ownerToken } = await response.json();
+  return { id, path: `/api/promises/${id}`, auth: { Authorization: `Bearer ${ownerToken}` } };
+}
+
+const look = async (request: APIRequestContext, made: Made): Promise<PromiseView> =>
+  (await (await request.get(made.path, { headers: made.auth })).json()).promise;
+
+async function joinAs(
+  request: APIRequestContext,
+  made: Made,
+  account: PrivateKeyAccount,
+  more: { name?: string; inviteCode?: string; signer?: PrivateKeyAccount } = {}
+): Promise<number> {
+  const name = more.name ?? 'Ana';
+  const inviteCode = more.inviteCode ?? (await look(request, made)).owner?.inviteCode;
+  const message = `I will judge this StakeIt promise honestly.\n\nPromise: ${made.id}\nName: ${name}`;
+  const signature = await (more.signer ?? account).signMessage({ message });
+  const response = await request.post(`${made.path}/friends`, {
+    data: { inviteCode, name, address: account.address, signature },
+  });
+  return response.status();
+}
+
+let contract: Address;
+
+/** Locks a stake straight on the chain, with any terms. */
+async function lockOnChain(view: PromiseView, judges: Address[], changes: object = {}, value = '0.001'): Promise<Hex> {
+  const terms = {
+    goalHash: view.goalHash,
+    failureDestination: '0x000000000000000000000000000000000000dEaD' as Address,
+    periodLength: WEEK,
+    votingWindow: 259_200,
+    lockDuration: 0,
+    periods: 2,
+    requiredKept: 2,
+    ...changes,
+  };
+  const hash = await staker.writeContract({
+    chain: null,
+    address: contract,
+    abi: stakeItAbi,
+    functionName: 'commit',
+    args: [terms, judges],
+    value: parseEther(value),
+  });
+  await chain.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+const ana = privateKeyToAccount(generatePrivateKey());
+const eve = privateKeyToAccount(generatePrivateKey());
+
+test.beforeAll(async () => {
+  // The demo deploys one contract from a new account, so its address is in the first block with a transaction.
+  for (let number = 1n; !contract; number++) {
+    const block = await chain.getBlock({ blockNumber: number, includeTransactions: true });
+    for (const tx of block.transactions) {
+      if (!tx.to) contract = (await chain.getTransactionReceipt({ hash: tx.hash })).contractAddress as Address;
+    }
+  }
+});
+
+test('promises that make no sense are refused', async ({ request }) => {
+  const bad = [
+    { requiredKept: 3 },
+    { requiredKept: 0 },
+    { title: ' ' },
+    { stakeEth: '0' },
+    { stakeEth: '-1' },
+    { periodSeconds: 1 },
+    { failureKind: 'address' },
+    { failureKind: 'address', failureAddress: '0x123' },
+    { failureKind: 'lock', lockSeconds: 60 },
+    { chatToken: '-100.forged' },
+  ];
+  for (const change of bad) {
+    expect((await request.post('/api/promises', { data: { ...promise, ...change } })).status(), JSON.stringify(change)).toBe(400);
+  }
+  expect((await request.post('/api/promises', { data: 'not json' })).status()).toBe(400);
+});
+
+test('only the invited can join, and only as themselves', async ({ request }) => {
+  const made = await make(request);
+  expect(await joinAs(request, made, eve, { inviteCode: 'guess' })).toBe(403);
+  expect(await joinAs(request, made, ana, { signer: eve })).toBe(403);
+  expect(await joinAs(request, made, ana)).toBe(201);
+
+  const judges = Array.from({ length: 12 }, () => privateKeyToAccount(generatePrivateKey()));
+  const results = await Promise.all(judges.map((judge) => joinAs(request, made, judge)));
+  expect(results.filter((status) => status === 201)).toHaveLength(8);
+  expect((await look(request, made)).friends).toHaveLength(9);
+});
+
+test('strangers see no secrets and can change nothing', async ({ request }) => {
+  const made = await make(request);
+  await joinAs(request, made, ana);
+  const text = await (await request.get(made.path)).text();
+  expect(JSON.parse(text).promise.owner).toBeNull();
+  const code = (await look(request, made)).owner?.inviteCode as string;
+  for (const secret of [code, made.auth.Authorization.slice(7), 'salt', 'token', 'chat']) expect(text).not.toContain(secret);
+
+  const headers = { Authorization: 'Bearer wrong' };
+  expect((await request.delete(`${made.path}/friends`, { headers, data: { address: ana.address } })).status()).toBe(403);
+  expect((await request.post(`${made.path}/lock`, { headers, data: { tx: `0x${'00'.repeat(32)}` } })).status()).toBe(403);
+  expect((await request.post(`${made.path}/evidence`, { headers, multipart: { note: 'x' } })).status()).toBe(403);
+  expect((await request.get('/api/worker')).status()).toBe(401);
+  expect((await request.get('/api/worker', { headers })).status()).toBe(401);
+  expect((await request.get('/api/promises/not-an-id')).status()).toBe(404);
+});
+
+test('a stake counts only if it is exactly what the friends were shown', async ({ request }) => {
+  const made = await make(request);
+  await joinAs(request, made, ana);
+  const view = await look(request, made);
+  const link = async (tx: Hex): Promise<number> =>
+    (await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status();
+
+  expect(await link(await lockOnChain(view, [ana.address], { requiredKept: 1 }))).toBe(400);
+  expect(await link(await lockOnChain(view, [ana.address], { failureDestination: staker.account.address, lockDuration: 30 * 86_400 }))).toBe(400);
+  expect(await link(await lockOnChain(view, [ana.address], {}, '0.0001'))).toBe(400);
+  expect(await link(await lockOnChain(view, [eve.address]))).toBe(400);
+  const plain = await staker.sendTransaction({ chain: null, to: eve.address, value: 1n });
+  expect(await link(plain)).toBe(400);
+  expect((await look(request, made)).commitmentId).toBeNull();
+
+  // Somebody joins while the right stake is being locked. They are too late, and nothing gets stuck.
+  const tx = await lockOnChain(view, [ana.address]);
+  expect(await joinAs(request, made, eve)).toBe(201);
+  expect(await link(tx)).toBe(200);
+  const locked = await look(request, made);
+  expect(locked.friends.map((friend) => friend.address)).toEqual([ana.address]);
+  expect(await joinAs(request, made, eve)).toBe(409);
+});
+
+test('votes cannot be forged, early, or from outsiders', async ({ request }) => {
+  const made = await make(request);
+  await joinAs(request, made, ana);
+  const tx = await lockOnChain(await look(request, made), [ana.address]);
+  expect((await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status()).toBe(200);
+  const id = BigInt((await look(request, made)).commitmentId as string);
+
+  const vote = async (signer: PrivateKeyAccount, change: object = {}, revision = Date.now()): Promise<number> => {
+    const signature = await signer.signTypedData({
+      domain: { name: 'StakeIt', version: '1', chainId: 31337, verifyingContract: contract },
+      types: {
+        Vote: [
+          { name: 'commitmentId', type: 'uint256' },
+          { name: 'period', type: 'uint8' },
+          { name: 'kept', type: 'bool' },
+          { name: 'revision', type: 'uint64' },
+        ],
+      },
+      primaryType: 'Vote',
+      message: { commitmentId: id, period: 0, kept: true, revision: BigInt(revision) },
+    });
+    const data = { address: ana.address, period: 0, kept: true, revision, signature, ...change };
+    return (await request.post(`${made.path}/votes`, { data })).status();
+  };
+
+  expect(await vote(ana)).toBe(409); // The week is not over.
+  await request.post('/api/demo/clock', { data: { seconds: WEEK + 1 } });
+  expect(await vote(eve)).toBe(403);
+  expect(await vote(eve, { address: eve.address })).toBe(403);
+  expect(await vote(ana, { kept: false })).toBe(403);
+  expect(await vote(ana, {}, Date.now() + 3_600_000)).toBe(400);
+  expect(await vote(ana)).toBe(201);
+  expect(await vote(ana, {}, Date.now() - 60_000)).toBe(409); // An older vote cannot replace a newer one.
+});
+
+test('only real photos are stored', async ({ request }) => {
+  const made = await make(request);
+  await joinAs(request, made, ana);
+  const send = async (multipart: Record<string, string | { name: string; mimeType: string; buffer: Buffer }>): Promise<number> =>
+    (await request.post(`${made.path}/evidence`, { headers: made.auth, multipart })).status();
+  expect(await send({ note: 'too soon' })).toBe(409);
+
+  const tx = await lockOnChain(await look(request, made), [ana.address]);
+  await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } });
+  const page = { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('<script>alert(1)</script>') };
+  expect(await send({ photo: page })).toBe(415);
+  expect(await send({ photo: { ...page, buffer: Buffer.alloc(5 * 1024 * 1024 + 1, 0xff) } })).toBe(413);
+  expect(await send({ note: ' ' })).toBe(400);
+  expect(await send({ note: 'Read 20 pages' })).toBe(201);
+});

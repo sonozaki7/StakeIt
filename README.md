@@ -1,105 +1,104 @@
 # StakeIt
 
 [![CI](https://github.com/sonozaki7/StakeIt/actions/workflows/ci.yml/badge.svg)](https://github.com/sonozaki7/StakeIt/actions/workflows/ci.yml)
+[![MIT licence](https://img.shields.io/badge/licence-MIT-F6D86B)](LICENSE)
 
 **Put something real behind the promises you make to yourself.**
 
-A promise to yourself is the easiest one to break, because nobody notices. With StakeIt you set a goal, put a stake
-behind it, and let your friends decide each week whether you kept it.
+A promise to yourself is the easiest one to break, because nobody notices. With StakeIt you lock a stake behind it and
+let your friends be the judge. Keep your word and all of it comes back. Break it, and it goes where you decided at the
+start.
 
-> **Not ready for real money.** StakeIt is under development and has not been audited. Use test keys only.
+![A promise in its second week: the first flag is up](docs/images/promise.png)
+
+> **Test networks only, and not audited.** The coins have no value. The app and the deploy script refuse to run anywhere
+> else. Please don't change that to use real money.
+
+## Try it in one command
+
+You need [Node 22](https://nodejs.org), [Docker](https://docs.docker.com/get-docker/), the
+[Supabase CLI](https://supabase.com/docs/guides/cli) and [Foundry](https://getfoundry.sh). No accounts, no keys, no
+wallet.
+
+```bash
+git clone https://github.com/sonozaki7/StakeIt.git && cd StakeIt
+npm ci
+npm run demo
+```
+
+Open <http://localhost:3000>. The demo runs its own chain, contract and database on your computer. It starts in about a
+minute, but the first time it also has to download the database images, which can take several minutes.
+
+To play all the parts yourself, open the invite link in a private window. That window becomes your friend. The **demo
+clock** on the promise page skips to the end of the week.
+
+## How it works
+
+1. **Make the promise.** What, how often, for how long, and how many slips you allow yourself.
+2. **Pick your judges.** Send friends a link. They need no wallet and no coins.
+3. **Lock the stake.** It goes into a smart contract.
+4. **Keep your word.** Show what you did. Friends vote after every week.
+
+| Result | Where the stake goes |
+| --- | --- |
+| You kept enough weeks | All of it back to you |
+| You missed too many | Where you chose at the start: burned, an address such as a charity, or locked away from you for months |
+| Your friends never decided | All of it back to you, 30 days later |
+
+<img src="docs/images/vote.png" alt="A judge's phone, asking whether the promise was kept" width="280">
+
+### What keeps it honest
+
+- **Nobody can take the stake out early.** Not you, not your friends, and not whoever runs the website. The contract has
+  no owner, no fee, no pause and no upgrade.
+- **Nobody wins when you fail.** There is no pot and there are no odds. Nobody can put money against you, and a judge
+  cannot be the one who receives the stake.
+- **It does not need this website.** Friends sign their votes, and anyone can deliver them or trigger the payout. A stake
+  can always be paid out in the end, even if the server, the bot or your friends disappear.
+
+[How the contract works](docs/contract.md) covers every rule, what happens when things go wrong, and the limits. For
+example, the contract cannot tell whether a friend is honest.
 
 ## Status
 
 | Part | Today |
 | --- | --- |
-| Database access rules | Done, with tests |
-| Post progress with notes and photos on the web | Works |
-| Telegram and WhatsApp messages, PromptPay in test mode | Written, and forged requests are blocked. Not tested end to end |
-| Weekly vote by friends | Votes are counted, but nothing sends the weekly question yet |
-| Return the stake when you succeed | **Not built** |
-| Smart contract that holds the stake | [Written and tested](docs/contract.md), not audited, not connected to the app yet |
-| Automatic checks with zkTLS | Switched off until they are safe |
+| Contract | Works on a local chain. Unit, fuzz and invariant tests. **Not audited** |
+| Web app | Works from start to finish, tested in real browsers against the local chain |
+| Telegram bot | `/promise`, invitations, and a question to the group after every week. Tested without real Telegram |
+| Public test network (Base Sepolia) | Supported, but there is no public deployment yet |
+| Real money | Not supported, on purpose |
 
-### Where it is going
-
-The next version moves the stake into a smart contract, on a test network first:
-
-- **Nobody can take the stake out early.** Not you, not your friends, and not whoever runs the server.
-- **Keep your promise and all of it comes back.** There is no fee.
-- **Break it and the stake goes where you chose at the start.** That choice is locked.
-- **Nobody profits when you fail.** There is no pot, there are no odds, and nobody can stake against you.
-
-## Run it
-
-You need Node 22, Docker and the [Supabase CLI](https://supabase.com/docs/guides/cli). No accounts.
-
-```bash
-git clone https://github.com/sonozaki7/StakeIt.git && cd StakeIt
-npm ci
-npm run db:start             # starts a local database and prints its keys
-cp .env.example .env.local   # paste the service_role key into it
-npm run dev
-```
-
-Open <http://localhost:3000>. Creating a goal also needs [Omise test keys](https://docs.omise.co/api-keys) for now.
-
-<details>
-<summary>Connect a Telegram bot</summary>
-
-1. Get a token from [@BotFather](https://t.me/BotFather) and put it in `.env.local`.
-2. Make up a long random `TELEGRAM_WEBHOOK_SECRET`, for example with `openssl rand -hex 32`.
-3. Tell Telegram where your app is. It needs a public https address.
-
-```bash
-curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
-  -d "url=$NEXT_PUBLIC_BASE_URL/api/telegram/webhook" \
-  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
-```
-
-</details>
-
-<details>
-<summary>Connect Omise test payments</summary>
-
-A goal starts only after Omise reports the payment, so it needs to reach your app at a public https address.
-
-1. Put your **test** keys in `.env.local`.
-2. In the Omise test dashboard, set the webhook to `https://your-address/api/payments/webhook`.
-3. Create a goal, then mark its charge as successful in the dashboard.
-
-</details>
+The first prototype, with PromptPay stakes in Thai baht, WhatsApp and zkTLS, is still in the code. It is switched off and
+not linked from anywhere.
 
 ## How it is built
 
-Next.js 14 (App Router), TypeScript, Supabase (Postgres and Storage), grammY, Tailwind CSS and Zod.
+Next.js 14 (App Router), TypeScript, Solidity with Foundry and OpenZeppelin, viem, Supabase (Postgres and Storage),
+grammY, Tailwind CSS and Zod.
 
 ```
-app/                   pages and API routes
-contracts/             the smart contract that holds a stake, and its tests
-lib/                   database access, webhook checks, the bot
-supabase/migrations/   tables and access rules
-supabase/tests/        tests that run inside the database
-tests/                 unit tests, and an attack on the database with the public key
+app/            pages and API routes
+contracts/      the stake contract and its tests
+lib/promise/    reading the chain, votes, the worker, the bot
+supabase/       tables, access rules, and tests that run inside the database
+tests/unit/     fast tests
+tests/access/   attacks the database with the public key
+tests/e2e/      whole promises in real browsers, and attacks on the API
 ```
 
-### Who can touch the data
+**Votes.** A friend's browser makes a key and signs each vote with it ([EIP-712](https://eips.ethereum.org/EIPS/eip-712)).
+The server only carries the signed votes to the contract and pays the network fee. It cannot change one, because the
+contract checks every signature.
 
-The browser never talks to the database. Only the server does, with the service role key, so the public API roles need no
-access at all:
+**Data.** The browser never talks to the database. Row level security is on for every table with no policies, and the
+public roles have no privileges at all. A test fails if a new table is left open. If you ran a version from before
+0.2, [run this migration](supabase/migrations/20261223000000_deny_public_access.sql) on your database: the old rules let
+anyone with the public key change every row.
 
-1. Row level security is on for every table, with **no policies**. Nothing matches, so nothing is allowed.
-2. `anon` and `authenticated` also have **no table privileges**. A policy added by mistake would still open nothing.
-3. Photos are in a private bucket. The server hands out links that expire after an hour.
-
-The first version got this wrong: its policies were `for all using (true)` with no role, which let anyone with the public
-key read and change every row.
-[The migration that closes it](supabase/migrations/20261223000000_deny_public_access.sql) explains the mistake, and
-[the tests](supabase/tests/access_test.sql) fail if any new table is left open. **If you set up a database before
-version 0.2, run that migration on it.**
-
-[SECURITY.md](SECURITY.md) covers webhooks, tokens, known gaps, and how to report a problem.
+[SECURITY.md](SECURITY.md) has the known gaps. [docs/deploy.md](docs/deploy.md) explains how to run StakeIt on Base
+Sepolia with a Telegram bot.
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).
+Bug reports and ideas are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

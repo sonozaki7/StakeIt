@@ -19,7 +19,7 @@ import type { PromiseView } from '@/lib/promise/types';
 import { voteTypedData } from '@/lib/promise/votes';
 import { connectWallet, deliverVotes, explainError, lockStake, settle } from '@/lib/promise/wallet';
 
-const REFRESH_MS = IS_DEMO ? 3_000 : 12_000;
+const REFRESH_MS = IS_DEMO ? 1_500 : 12_000;
 const pendingTx = (id: string): string => `stakeit:tx:${id}`;
 
 /** Runs one action at a time and keeps its error for the screen. */
@@ -53,7 +53,7 @@ function CopyButton({ text, children }: { text: string; children: string }): Rea
   return (
     <button
       type="button"
-      className="btn-quiet"
+      className="btn-quiet shrink-0 whitespace-nowrap"
       onClick={async () => {
         await navigator.clipboard.writeText(text);
         setCopied(true);
@@ -364,7 +364,7 @@ function Periods({
                 <p className="text-lg font-semibold">
                   {mine
                     ? `You said ${mine.kept ? 'kept' : 'missed'}. You can still change it.`
-                    : `Did ${promise.ownerName} keep the promise this ${unit}?`}
+                    : `Did ${promise.ownerName} keep the promise in ${unit} ${period + 1}?`}
                 </p>
                 <div className="mt-3 flex flex-wrap gap-3">
                   {mine?.kept !== true && (
@@ -417,7 +417,7 @@ function ProofForm({ promise, busy, run }: { promise: PromiseView; busy: string;
           type="file"
           aria-label="Add a photo"
           accept="image/jpeg,image/png,image/webp"
-          className="max-w-full"
+          className="max-w-full text-sm file:mr-3 file:min-h-11 file:cursor-pointer file:rounded-full file:border-2 file:border-solid file:border-ink file:bg-transparent file:px-4 file:font-semibold"
           onChange={(e) => setPhoto(e.target.files?.[0] ?? null)}
         />
         <button className="btn-main" disabled={!!busy || (!note.trim() && !photo)}>

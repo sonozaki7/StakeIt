@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { ApiError, handle, loadPromise, readJson, requireOwner } from '@/lib/promise/api';
 import { findCommitment, readCommitment, readReferees } from '@/lib/promise/chain';
-import { listFriends, markLocked, termsOf } from '@/lib/promise/store';
+import { listFriends, markLocked, removeFriend, termsOf } from '@/lib/promise/store';
 import { announceLocked } from '@/lib/promise/telegram';
 import { sameTerms, toContractTerms } from '@/lib/promise/terms';
 
@@ -30,12 +30,16 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     if (!sameTerms(chain.terms, toContractTerms(termsOf(row), chain.staker)) || chain.amountWei !== BigInt(row.stake_wei)) {
       throw new ApiError('What was locked is not what this promise says', 400);
     }
-    const known = new Set(friends.map((friend) => friend.address.toLowerCase()));
-    if (referees.length !== known.size || referees.some((referee) => !known.has(referee.toLowerCase()))) {
-      throw new ApiError('The judges changed while the stake was being locked', 409);
-    }
+    const judges = new Set(referees.map((referee) => referee.toLowerCase()));
+    const known = friends.filter((friend) => judges.has(friend.address.toLowerCase()));
+    if (known.length !== judges.size) throw new ApiError('That stake has a judge who did not join here', 400);
 
-    if (await markLocked(row.id, commitmentId, tx)) await announceLocked(row);
+    if (await markLocked(row.id, commitmentId, tx)) {
+      // The contract has the final list. Anyone who joined while it was being locked is too late.
+      const late = (await listFriends(row.id)).filter((friend) => !judges.has(friend.address.toLowerCase()));
+      await Promise.all(late.map((friend) => removeFriend(row.id, friend.address)));
+      await announceLocked(row);
+    }
     return {};
   });
 }

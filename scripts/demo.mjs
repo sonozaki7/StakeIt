@@ -1,5 +1,6 @@
 // Runs all of StakeIt on this computer: a chain, the contract, a database and the app.
 // No accounts, no keys, no real coins. Start it with: npm run demo
+// Add "-- --build" to test the production build instead of the development server.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -114,21 +115,22 @@ if (!address) fail('Could not deploy the contract.');
 const baseUrl = `http://localhost:${PORT}`;
 const cronSecret = randomBytes(24).toString('hex');
 console.log('3/3 Starting the app.');
-start('The app', 'npx', ['next', 'dev', '-p', PORT], {
-  env: {
-    ...process.env,
-    NEXT_PUBLIC_BASE_URL: baseUrl,
-    NEXT_PUBLIC_CHAIN_ID: '31337',
-    NEXT_PUBLIC_STAKEIT_ADDRESS: address,
-    NEXT_PUBLIC_RPC_URL: RPC,
-    NEXT_PUBLIC_DEMO: '1',
-    NEXT_PUBLIC_SUPABASE_URL: keys.API_URL,
-    SUPABASE_SERVICE_ROLE_KEY: keys.SERVICE_ROLE_KEY,
-    RPC_URL: RPC,
-    RELAYER_PRIVATE_KEY: WALLET_KEY,
-    CRON_SECRET: cronSecret,
-  },
-});
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_BASE_URL: baseUrl,
+  NEXT_PUBLIC_CHAIN_ID: '31337',
+  NEXT_PUBLIC_STAKEIT_ADDRESS: address,
+  NEXT_PUBLIC_RPC_URL: RPC,
+  NEXT_PUBLIC_DEMO: '1',
+  NEXT_PUBLIC_SUPABASE_URL: keys.API_URL,
+  SUPABASE_SERVICE_ROLE_KEY: keys.SERVICE_ROLE_KEY,
+  RPC_URL: RPC,
+  RELAYER_PRIVATE_KEY: WALLET_KEY,
+  CRON_SECRET: cronSecret,
+};
+const production = process.argv.includes('--build');
+if (production) run('Building the app', 'npx', ['next', 'build'], { env });
+start('The app', 'npx', ['next', production ? 'start' : 'dev', '-p', PORT], { env });
 
 // Next.js builds a page when it is first opened. Do that now, so nobody has to wait later.
 const open = (path) => fetch(baseUrl + path).catch(() => null);
@@ -142,6 +144,6 @@ console.log(`\n  StakeIt is ready: ${baseUrl}\n  Press Ctrl+C to stop.\n`);
 
 // Does what a scheduler does for a hosted copy: deliver votes and pay out.
 while (!stopping) {
-  await sleep(3_000);
+  await sleep(1_000);
   await fetch(`${baseUrl}/api/worker`, { headers: { Authorization: `Bearer ${cronSecret}` } }).catch(() => undefined);
 }
