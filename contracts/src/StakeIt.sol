@@ -91,6 +91,10 @@ contract StakeIt is EIP712 {
     uint256 public constant UNDECIDED_DELAY = 30 days;
     /// @notice After this long, a stake its destination cannot receive may be burned.
     uint256 public constant UNPAYABLE_DELAY = 180 days;
+    /// @notice A destination that needs more gas than this counts as refusing.
+    uint256 public constant PAYMENT_GAS = 5_000_000;
+    /// @notice How far ahead of the clock a signed revision may be.
+    uint256 public constant MAX_CLOCK_DRIFT = 1 days;
 
     /// @notice Largest stake accepted. Kept low because this code is not audited.
     uint256 public immutable maxStake;
@@ -115,7 +119,7 @@ contract StakeIt is EIP712 {
     error AlreadySettled();
     error NotAReferee();
     error PeriodNotOver();
-    error OutdatedVote();
+    error RevisionInFuture();
     error VotingClosed();
     error BadSignature();
     error TooEarly(uint256 availableAt);
@@ -171,12 +175,21 @@ contract StakeIt is EIP712 {
 
     /// @notice Delivers votes that referees signed. Anyone may call this.
     /// @dev A referee changes a vote by signing the same period again with a
-    ///      higher revision. The app uses the time in milliseconds.
+    ///      higher revision, which is the time in milliseconds. Votes that no
+    ///      longer count are skipped, so they cannot block the rest of a batch.
+    ///      Anything forged or never valid reverts the whole batch.
     function submitVotes(SignedVote[] calldata votes) external {
         for (uint256 i = 0; i < votes.length; ++i) {
             SignedVote calldata v = votes[i];
             bytes32 digest = hashVote(v.commitmentId, v.period, v.kept, v.revision);
             if (!SignatureChecker.isValidSignatureNow(v.referee, digest, v.signature)) revert BadSignature();
+            // A revision near the maximum could never be corrected.
+            if (v.revision > (block.timestamp + MAX_CLOCK_DRIFT) * 1000) revert RevisionInFuture();
+
+            Commitment storage c = _get(v.commitmentId);
+            if (!isReferee[v.commitmentId][v.referee]) revert NotAReferee();
+            bool outdated = v.revision <= ballots[v.commitmentId][v.period][v.referee].revision;
+            if (outdated || c.settled || _votingClosed(c)) continue;
             _recordVote(v.commitmentId, v.period, v.referee, v.kept, v.revision);
         }
     }
@@ -187,12 +200,9 @@ contract StakeIt is EIP712 {
         if (!isReferee[id][referee]) revert NotAReferee();
         if (period >= c.terms.periods) revert InvalidTerms();
         if (block.timestamp < c.startedAt + (uint256(period) + 1) * c.terms.periodLength) revert PeriodNotOver();
-        // Late votes may still settle an open question, but not reopen a closed one.
-        if (block.timestamp >= _votingEndsAt(c) && _outcome(c) != Outcome.Undecided) revert VotingClosed();
+        if (_votingClosed(c)) revert VotingClosed();
 
         Ballot storage ballot = ballots[id][period][referee];
-        if (revision <= ballot.revision) revert OutdatedVote();
-
         Tally storage tally = tallies[id][period];
         Outcome before = _verdict(tally, c.refereeCount);
         if (ballot.revision != 0) {
@@ -243,13 +253,19 @@ contract StakeIt is EIP712 {
         if (payee == c.staker) revert NotAllowed();
         uint256 availableAt = _votingEndsAt(c) + UNPAYABLE_DELAY;
         if (block.timestamp < availableAt) revert TooEarly(availableAt);
-        // Stops a caller from starving the payment of gas to force a burn.
-        if (gasleft() < 500_000) revert NotEnoughGas();
+        // Stops a caller from starving the payment of gas to force a burn. A call
+        // passes on 63/64 of the gas, and some is left over to pay the burn.
+        if (gasleft() < PAYMENT_GAS + PAYMENT_GAS / 32) revert NotEnoughGas();
         if (!_send(payee, c.amount)) {
             payee = BURN_ADDRESS;
             if (!_send(payee, c.amount)) revert PaymentFailed();
         }
         emit Settled(id, result, payee, c.amount);
+    }
+
+    /// @dev Late votes may still settle an open question, but not reopen a closed one.
+    function _votingClosed(Commitment storage c) private view returns (bool) {
+        return block.timestamp >= _votingEndsAt(c) && _outcome(c) != Outcome.Undecided;
     }
 
     /// @dev Marks the stake as paid before any ETH moves.
