@@ -60,11 +60,11 @@ alter table public.goals add column if not exists owner_token_hash text;
 update public.goals set user_name = 'WhatsApp user' where user_name like 'whatsapp:%';
 update public.referees set user_name = 'WhatsApp user' where user_name like 'whatsapp:%';
 
--- Automatic checks are switched off, so friends vote on these goals instead.
--- Otherwise they could never finish a week.
+-- Automatic checks are switched off, so friends vote on open goals instead.
+-- Otherwise those goals could never finish a week.
 update public.goals
 set verification_type = 'manual', reclaim_provider_id = null, reclaim_provider_name = null
-where verification_type = 'zktls';
+where verification_type = 'zktls' and status in ('pending_payment', 'active');
 
 -- One charge can start one goal, and one proof can count once.
 create unique index if not exists payments_omise_charge_id_key on public.payments (omise_charge_id);
