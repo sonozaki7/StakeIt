@@ -21,7 +21,11 @@ const schema = z.object({
   signature: signatureSchema,
 });
 
-/** Saves a signed vote. The worker delivers it to the contract, unless there is no time left to wait. */
+/**
+ * Saves a signed vote. The worker delivers it to the contract. If there is no time
+ * left to wait, this does it at once and says whether it worked. The same vote can
+ * be sent again.
+ */
 export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
   return handle(async () => {
     const row = await loadPromise(params.id);
@@ -62,7 +66,7 @@ export async function POST(request: NextRequest, { params }: { params: { id: str
     const relayer = getRelayer();
     if (relayer && chain.now >= chain.votingEndsAt - DELIVER_NOW_SECONDS) {
       const delivered = await deliverNow(relayer, row, { promise_id: row.id, ...vote });
-      if (!delivered) throw new ApiError('Your vote has not reached the contract yet. Please vote again now.', 503);
+      return { delivered };
     }
     return {};
   }, 201);

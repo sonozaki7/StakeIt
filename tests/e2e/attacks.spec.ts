@@ -222,7 +222,9 @@ test('votes cannot be forged, early, or from outsiders', async ({ request }) => 
   expect(await vote(ana, {}, Date.now() + 3_600_000)).toBe(400);
   expect(await vote(ana)).toBe(201);
   expect(await vote(ana, {}, Date.now() - 60_000)).toBe(409); // An older vote cannot replace a newer one.
-  for (let change = 1; change <= 10; change++) expect(await vote(ana)).toBe(201);
+  const same = Date.now();
+  for (let again = 0; again < 12; again++) expect(await vote(ana, {}, same)).toBe(201); // Not a change.
+  for (let change = 2; change <= 10; change++) expect(await vote(ana)).toBe(201);
   expect(await vote(ana)).toBe(429); // Every change can cost the relayer a fee.
 });
 

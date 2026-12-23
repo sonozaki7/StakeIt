@@ -298,10 +298,15 @@ function Periods({
           revision: BigInt(revision),
         })
       );
-      await api(`/api/promises/${promise.id}/votes`, {
-        method: 'POST',
-        body: JSON.stringify({ address: judge.address, period, kept, revision, signature }),
-      });
+      // Shortly before voting closes, the answer says whether the vote reached the contract. If not, send it again.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const { delivered } = await api<{ delivered?: boolean }>(`/api/promises/${promise.id}/votes`, {
+          method: 'POST',
+          body: JSON.stringify({ address: judge.address, period, kept, revision, signature }),
+        });
+        if (delivered !== false) return;
+      }
+      throw new Error('Your vote is saved, but it has not reached the contract yet. If voting closes soon, use “Send votes” on this page.');
     });
 
   return (
@@ -490,7 +495,14 @@ function DoItYourself({ promise, busy, run }: { promise: PromiseView; busy: stri
             type="button"
             className="btn-quiet"
             disabled={!!busy}
-            onClick={() => void run('settle', async () => settle(await connectWallet(), commitmentId))}
+            onClick={() =>
+              void run('settle', async () => {
+                const wallet = await connectWallet();
+                // Paying out ends the voting, so votes that are still here go first.
+                if (canDeliver) await deliverVotes(wallet, promise);
+                await settle(wallet, commitmentId);
+              })
+            }
           >
             {busy === 'settle' ? 'Paying out…' : 'Pay out the stake'}
           </button>

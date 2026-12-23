@@ -138,12 +138,14 @@ create table public.promise_evidence (
 
 create index promise_evidence_promise_idx on public.promise_evidence (promise_id, period);
 
--- One row per Telegram message, so that nothing is announced twice.
+-- One row per Telegram message, so that nothing is announced twice. A row that is
+-- not sent after a few minutes was left behind by a process that stopped halfway.
 create table public.promise_messages (
     promise_id uuid not null references public.promises (id) on delete cascade,
     kind text not null check (kind in ('invite', 'locked', 'vote', 'settled')),
     period smallint not null default 0,
-    sent_at timestamptz not null default now(),
+    claimed_at timestamptz not null default now(),
+    sent boolean not null default false,
     primary key (promise_id, kind, period)
 );
 
@@ -170,8 +172,13 @@ begin
         return 'saved';
     end if;
 
+    -- Sending the same vote again is fine, and does not count as a change.
     return (
-        select case when v.revision >= p_revision then 'older' else 'limit' end
+        select case
+            when v.revision = p_revision and v.kept = p_kept then 'saved'
+            when v.revision >= p_revision then 'older'
+            else 'limit'
+        end
         from public.promise_votes as v
         where v.promise_id = p_promise_id and v.period = p_period and v.address = p_address
     );
@@ -183,20 +190,38 @@ $$;
 create table public.relayer_claim (
     only_row boolean primary key default true check (only_row),
     holder uuid,
-    until timestamptz not null default '-infinity'
+    until timestamptz not null default '-infinity',
+    urgent_until timestamptz not null default '-infinity'
 );
 insert into public.relayer_claim default values;
 
-create function public.claim_relayer(p_holder uuid, p_seconds integer)
+-- Claims the relayer, or extends a claim. Zero seconds gives it back.
+-- A late vote is urgent: while one waits, nobody else gets or extends a claim.
+create function public.claim_relayer(p_holder uuid, p_seconds integer, p_urgent boolean default false)
 returns boolean
 language plpgsql
 set search_path = ''
 as $$
 begin
+    if p_seconds = 0 then
+        update public.relayer_claim set until = '-infinity' where holder = p_holder;
+        return found;
+    end if;
+
     update public.relayer_claim
-    set holder = p_holder, until = now() + make_interval(secs => p_seconds)
-    where until <= now() or holder = p_holder;
-    return found;
+    set holder = p_holder,
+        until = clock_timestamp() + make_interval(secs => p_seconds),
+        urgent_until = case when p_urgent then '-infinity' else urgent_until end
+    where (until <= clock_timestamp() or holder = p_holder)
+        and (p_urgent or urgent_until <= clock_timestamp());
+    if found then
+        return true;
+    end if;
+
+    if p_urgent then
+        update public.relayer_claim set urgent_until = clock_timestamp() + interval '5 seconds' where only_row;
+    end if;
+    return false;
 end;
 $$;
 
@@ -205,8 +230,8 @@ revoke all on function public.save_vote(uuid, smallint, text, boolean, bigint, t
 revoke all on function public.lock_promise(uuid, integer, text, bigint, text, text[]) from public, anon, authenticated;
 revoke all on function public.keep_judges_after_lock() from public, anon, authenticated;
 grant execute on function public.lock_promise(uuid, integer, text, bigint, text, text[]) to service_role;
-revoke all on function public.claim_relayer(uuid, integer) from public, anon, authenticated;
-grant execute on function public.claim_relayer(uuid, integer) to service_role;
+revoke all on function public.claim_relayer(uuid, integer, boolean) from public, anon, authenticated;
+grant execute on function public.claim_relayer(uuid, integer, boolean) to service_role;
 grant execute on function public.save_vote(uuid, smallint, text, boolean, bigint, text) to service_role;
 
 alter table public.promises enable row level security;

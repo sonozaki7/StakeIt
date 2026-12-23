@@ -3,7 +3,7 @@ import { createHmac } from 'crypto';
 import { Api, Bot, InlineKeyboard, webhookCallback } from 'grammy';
 import { formatEther } from 'viem';
 import { safeEqual } from '@/lib/webhook-auth';
-import { claimMessage, releaseMessage, type MessageKind, type PromiseRow } from './store';
+import { claimMessage, markMessageSent, releaseMessage, type MessageKind, type PromiseRow } from './store';
 import { periodName, plural } from './terms';
 
 const baseUrl = (): string => process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000';
@@ -30,7 +30,7 @@ export function readChatToken(token: string): string | null {
 // --------------------------------------------------------------- messages
 
 /**
- * Sends a message once. Returns false if it failed. The worker calls this again
+ * Sends a message once. Returns false if it is not sent yet. The worker calls this again
  * on every run, so a failed message goes out later.
  */
 async function announce(
@@ -44,15 +44,17 @@ async function announce(
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token || !chatId) return true;
   try {
-    if (!(await claimMessage(promiseId, kind, period))) return true;
+    const claim = await claimMessage(promiseId, kind, period);
+    if (claim !== 'claimed') return claim === 'sent';
     try {
       const keyboard = new InlineKeyboard().url(button.label, `${baseUrl()}${button.path}`);
       await new Api(token).sendMessage(chatId, text, { reply_markup: keyboard });
-      return true;
     } catch (error) {
       await releaseMessage(promiseId, kind, period);
       throw error;
     }
+    await markMessageSent(promiseId, kind, period);
+    return true;
   } catch (error) {
     console.error(`Could not send the "${kind}" message for ${promiseId}:`, error);
     return false;

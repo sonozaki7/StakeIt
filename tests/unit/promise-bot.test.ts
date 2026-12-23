@@ -2,7 +2,7 @@ import type { Update } from 'grammy/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
-const store = vi.hoisted(() => ({ claimMessage: vi.fn(), releaseMessage: vi.fn() }));
+const store = vi.hoisted(() => ({ claimMessage: vi.fn(), markMessageSent: vi.fn(), releaseMessage: vi.fn() }));
 vi.mock('@/lib/promise/store', () => store);
 const sendMessage = vi.hoisted(() => vi.fn());
 vi.mock('grammy', async (original) => ({
@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.stubEnv('TELEGRAM_WEBHOOK_SECRET', 'secret');
   vi.stubEnv('TELEGRAM_BOT_TOKEN', '1:test');
   vi.stubEnv('NEXT_PUBLIC_BASE_URL', 'https://example.com');
-  for (const mock of [store.claimMessage, store.releaseMessage, sendMessage]) mock.mockReset();
+  for (const mock of [...Object.values(store), sendMessage]) mock.mockReset();
 });
 
 describe('group links', () => {
@@ -38,16 +38,17 @@ describe('announcements', () => {
   const invite = { id: 'p1', telegram_chat_id: '-1', owner_name: 'Mina', title: 'run', invite_code: 'a b' };
 
   it('sends a message once', async () => {
-    store.claimMessage.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    store.claimMessage.mockResolvedValueOnce('claimed').mockResolvedValueOnce('sent');
     await announceInvite(invite);
     await announceInvite(invite);
     expect(sendMessage).toHaveBeenCalledOnce();
+    expect(store.markMessageSent).toHaveBeenCalledOnce();
     expect(JSON.stringify(sendMessage.mock.calls[0])).toContain('https://example.com/join/p1?code=a%20b');
   });
 
   it('can be sent again after Telegram was down, and never stops the caller', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    store.claimMessage.mockResolvedValue(true);
+    store.claimMessage.mockResolvedValue('claimed');
     sendMessage.mockRejectedValueOnce(new Error('down'));
     await expect(announceInvite(invite)).resolves.toBeUndefined();
     expect(store.releaseMessage).toHaveBeenCalledWith('p1', 'invite', 0);

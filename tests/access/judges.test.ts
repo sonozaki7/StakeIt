@@ -97,7 +97,32 @@ it('lets one process at a time use the relayer', async () => {
   const holder = names[claims.indexOf(true)];
   expect(await store.claimRelayer(holder, 60)).toBe(true);
   await store.claimRelayer(holder, 0);
+
+  // An urgent vote cannot interrupt a transaction, but it goes before the next one.
+  const urgent = crypto.randomUUID();
+  const worker = crypto.randomUUID();
+  expect(await store.claimRelayer(worker, 60)).toBe(true);
+  expect(await store.claimRelayer(urgent, 60, true)).toBe(false);
+  expect(await store.claimRelayer(worker, 60)).toBe(false);
+  await store.claimRelayer(worker, 0);
+  expect(await store.claimRelayer(worker, 60)).toBe(false);
+  expect(await store.claimRelayer(urgent, 60, true)).toBe(true);
+  await store.claimRelayer(worker, 0); // Only the holder can give it back.
+  expect(await store.claimRelayer(worker, 60)).toBe(false);
+  await store.claimRelayer(urgent, 0);
+
   const next = crypto.randomUUID();
   expect(await store.claimRelayer(next, 60)).toBe(true);
   await store.claimRelayer(next, 0);
+});
+
+it('sends a message again only if the first try stopped halfway', async () => {
+  const id = await newPromise();
+  expect(await store.claimMessage(id, 'settled')).toBe('claimed');
+  expect(await store.claimMessage(id, 'settled')).toBe('busy');
+  await server.from('promise_messages').update({ claimed_at: new Date(Date.now() - 600_000).toISOString() }).eq('promise_id', id);
+  expect(await store.claimMessage(id, 'settled')).toBe('claimed');
+  await store.markMessageSent(id, 'settled');
+  await server.from('promise_messages').update({ claimed_at: new Date(0).toISOString() }).eq('promise_id', id);
+  expect(await store.claimMessage(id, 'settled')).toBe('sent');
 });

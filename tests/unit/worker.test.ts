@@ -1,4 +1,4 @@
-import { BaseError, ContractFunctionRevertedError, type WalletClient } from 'viem';
+import { BaseError, ContractFunctionRevertedError, encodeErrorResult, type WalletClient } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
@@ -46,9 +46,18 @@ const state = (more: object = {}): object => ({
   releaseTime: END + 30 * DAY,
   ...more,
 });
-const refused = new BaseError('refused', {
-  cause: new ContractFunctionRevertedError({ abi: stakeItAbi, functionName: 'submitVotes' }),
-});
+const refusedWith = (data?: `0x${string}`): BaseError =>
+  new BaseError('refused', {
+    cause: new ContractFunctionRevertedError({ abi: stakeItAbi, data, functionName: 'submitVotes' }),
+  });
+const badSignature = refusedWith(encodeErrorResult({ abi: stakeItAbi, errorName: 'BadSignature' }));
+const refuse =
+  (bad: string, error: Error) =>
+  async (_relayer: unknown, votes: { referee: string }[]): Promise<string> => {
+    if (votes.some((v) => v.referee === bad)) throw error;
+    return '0xvotes';
+  };
+const sizes = (): number[] => chain.relayVotes.mock.calls.map(([, votes]) => votes.length);
 
 beforeEach(() => {
   for (const mock of [chain, store, telegram].flatMap((m) => Object.values(m))) mock.mockReset();
@@ -74,15 +83,26 @@ describe('payout', () => {
     expect(chain.relaySettle).not.toHaveBeenCalled();
   });
 
-  it('also waits when only one of them did not', async () => {
+  it('also waits when one vote failed for a reason we do not know', async () => {
     store.listVotes.mockResolvedValue([vote('a'), vote('b')]);
-    chain.relayVotes.mockImplementation(async (_relayer, votes) => {
-      if (votes.some((v: { referee: string }) => v.referee === 'a')) throw refused;
-      return '0xvotes';
-    });
-    await runWorker();
-    expect(chain.relayVotes.mock.calls.map(([, votes]) => votes.length)).toEqual([2, 1, 1]);
+    chain.relayVotes.mockImplementation(refuse('b', refusedWith()));
+    expect(await runWorker()).toMatchObject({ failed: 1 });
+    expect(sizes()).toEqual([2, 1, 1]);
     expect(chain.relaySettle).not.toHaveBeenCalled();
+  });
+
+  it('is not blocked by a vote that the contract will never accept', async () => {
+    store.listVotes.mockResolvedValue(['a', 'b', 'c', 'd'].map((name) => vote(name)));
+    chain.relayVotes.mockImplementation(refuse('c', badSignature));
+    expect(await runWorker()).toMatchObject({ failed: 0, votesDelivered: 3 });
+    expect(chain.relaySettle).toHaveBeenCalledOnce();
+  });
+
+  it('is not blocked by a mountain of votes', async () => {
+    store.listVotes.mockResolvedValue(Array.from({ length: 468 }, (_, i) => vote(String(i))));
+    expect(await runWorker()).toMatchObject({ failed: 0, votesDelivered: 468 });
+    expect(Math.max(...sizes())).toBeLessThanOrEqual(40);
+    expect(chain.relaySettle).toHaveBeenCalledOnce();
   });
 
   it('goes ahead when there is nothing left to deliver', async () => {
@@ -122,6 +142,16 @@ describe('one at a time', () => {
     store.claimRelayer.mockResolvedValue(false);
     expect(await runWorker()).toMatchObject({ checked: 0 });
     expect(store.listOpenPromises).not.toHaveBeenCalled();
+  });
+
+  it('stops before the next transaction when it loses its turn', async () => {
+    store.listVotes.mockResolvedValue(Array.from({ length: 100 }, (_, i) => vote(String(i))));
+    // The start, this promise and the first 40 votes. Then a late vote wants to go first.
+    store.claimRelayer.mockResolvedValue(false);
+    for (let i = 0; i < 3; i++) store.claimRelayer.mockResolvedValueOnce(true);
+    expect(await runWorker()).toMatchObject({ checked: 1, failed: 0, settled: 0 });
+    expect(sizes()).toEqual([40]);
+    expect(chain.relaySettle).not.toHaveBeenCalled();
   });
 
   it('lets go when it is done, even after an error', async () => {

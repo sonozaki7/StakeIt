@@ -84,7 +84,10 @@ export async function lockStake(
   return confirm(hash);
 }
 
-export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promise<Hex> {
+const VOTES_PER_TRANSACTION = 40;
+
+/** Sends all votes that the contract does not have yet. Votes that it refuses are left out. */
+export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promise<void> {
   const votes = promise.votes
     .filter((vote) => !vote.delivered)
     .map((vote) => ({
@@ -95,13 +98,27 @@ export async function deliverVotes(wallet: Wallet, promise: PromiseView): Promis
       revision: BigInt(vote.revision),
       signature: vote.signature,
     }));
-  const { request } = await reader().simulateContract({
-    ...contract(),
-    functionName: 'submitVotes',
-    args: [votes],
-    account: wallet.account,
-  });
-  return confirm(await wallet.writeContract(request));
+  const prepare = async (batch: typeof votes) =>
+    (
+      await reader().simulateContract({
+        ...contract(),
+        functionName: 'submitVotes',
+        args: [batch],
+        account: wallet.account,
+      })
+    ).request;
+
+  for (let i = 0; i < votes.length; i += VOTES_PER_TRANSACTION) {
+    let batch = votes.slice(i, i + VOTES_PER_TRANSACTION);
+    try {
+      await prepare(batch);
+    } catch (error) {
+      if (!refusal(error)) throw error;
+      const good = await Promise.all(batch.map((vote) => prepare([vote]).then(() => true, () => false)));
+      batch = batch.filter((_, n) => good[n]);
+    }
+    if (batch.length > 0) await confirm(await wallet.writeContract(await prepare(batch)));
+  }
 }
 
 export async function settle(wallet: Wallet, commitmentId: string): Promise<Hex> {

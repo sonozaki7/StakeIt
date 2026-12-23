@@ -13,7 +13,7 @@ const RULES = [
   ['Nobody wins when you fail', 'There is no pot, there are no odds and there is no fee. Nobody can put money against you.'],
   ['You choose what failing costs', 'Send the stake to an address you pick, burn it, or lock it away from yourself for months.'],
   ['Silence never costs you', 'If your friends forget to vote, the whole stake comes back to you after an extra 30 days.'],
-  ['It does not need us', 'Votes and payouts work even if this website disappears. Anyone can trigger them.'],
+  ['Your stake does not need us', 'If this website disappears before your friends decide, anyone can still send the stake back to you.'],
 ];
 
 export default function HomePage(): React.ReactElement {

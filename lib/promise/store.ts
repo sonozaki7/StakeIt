@@ -141,9 +141,17 @@ export async function listNewInvites(): Promise<PromiseRow[]> {
   return data as unknown as PromiseRow[];
 }
 
-/** Only one process may use the relayer at a time. Claiming again with the same name extends the claim. */
-export async function claimRelayer(holder: string, seconds: number): Promise<boolean> {
-  const { data, error } = await getClient().rpc('claim_relayer', { p_holder: holder, p_seconds: seconds });
+/**
+ * Only one process may use the relayer at a time. Claiming again with the same
+ * name extends the claim, and zero seconds gives it back. An urgent claim goes
+ * before the next step of whoever has the relayer now.
+ */
+export async function claimRelayer(holder: string, seconds: number, urgent = false): Promise<boolean> {
+  const { data, error } = await getClient().rpc('claim_relayer', {
+    p_holder: holder,
+    p_seconds: seconds,
+    p_urgent: urgent,
+  });
   if (error) throw error;
   return data as boolean;
 }
@@ -254,12 +262,37 @@ export async function addEvidence(
   if (error) throw error;
 }
 
-/** Claims a message before sending it. Returns false if it was already claimed. */
-export async function claimMessage(promiseId: string, kind: MessageKind, period = 0): Promise<boolean> {
-  const { error } = await getClient().from('promise_messages').insert({ promise_id: promiseId, kind, period });
-  if (!error) return true;
-  if (error.code === UNIQUE_VIOLATION) return false;
-  throw error;
+export type ClaimResult = 'claimed' | 'sent' | 'busy';
+const CLAIM_ENDS_MS = 5 * 60_000;
+
+/** Claims a message before sending it, so that two workers never send the same one. */
+export async function claimMessage(promiseId: string, kind: MessageKind, period = 0): Promise<ClaimResult> {
+  const key = { promise_id: promiseId, kind, period };
+  const { error } = await getClient().from('promise_messages').insert(key);
+  if (!error) return 'claimed';
+  if (error.code !== UNIQUE_VIOLATION) throw error;
+
+  const stale = new Date(Date.now() - CLAIM_ENDS_MS).toISOString();
+  const taken = await getClient()
+    .from('promise_messages')
+    .update({ claimed_at: new Date().toISOString() })
+    .match({ ...key, sent: false })
+    .lt('claimed_at', stale)
+    .select('kind');
+  if (taken.error) throw taken.error;
+  if (taken.data.length === 1) return 'claimed';
+
+  const row = await getClient().from('promise_messages').select('sent').match(key).maybeSingle();
+  if (row.error) throw row.error;
+  return row.data?.sent ? 'sent' : 'busy';
+}
+
+export async function markMessageSent(promiseId: string, kind: MessageKind, period = 0): Promise<void> {
+  const { error } = await getClient()
+    .from('promise_messages')
+    .update({ sent: true })
+    .match({ promise_id: promiseId, kind, period });
+  if (error) throw error;
 }
 
 export async function releaseMessage(promiseId: string, kind: MessageKind, period = 0): Promise<void> {

@@ -34,6 +34,8 @@ function stop(code) {
 }
 process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
+process.on('SIGHUP', () => stop(0)); // The terminal was closed.
+process.on('uncaughtException', (error) => fail(String(error)));
 process.on('exit', () => children.forEach((child) => child.kill()));
 
 function fail(message) {
