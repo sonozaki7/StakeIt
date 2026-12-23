@@ -91,7 +91,7 @@ contract StakeIt is EIP712 {
     uint256 public constant UNDECIDED_DELAY = 30 days;
     /// @notice After this long, a stake its destination cannot receive may be burned.
     uint256 public constant UNPAYABLE_DELAY = 180 days;
-    /// @notice A destination that needs more gas than this counts as refusing.
+    /// @notice A destination is offered at least this much gas before it counts as refusing.
     uint256 public constant PAYMENT_GAS = 5_000_000;
     /// @notice How far ahead of the clock a signed revision may be.
     uint256 public constant MAX_CLOCK_DRIFT = 1 days;
@@ -187,7 +187,7 @@ contract StakeIt is EIP712 {
             if (v.revision > (block.timestamp + MAX_CLOCK_DRIFT) * 1000) revert RevisionInFuture();
 
             Commitment storage c = _get(v.commitmentId);
-            if (!isReferee[v.commitmentId][v.referee]) revert NotAReferee();
+            _checkVoter(c, v.commitmentId, v.period, v.referee);
             bool outdated = v.revision <= ballots[v.commitmentId][v.period][v.referee].revision;
             if (outdated || c.settled || _votingClosed(c)) continue;
             _recordVote(v.commitmentId, v.period, v.referee, v.kept, v.revision);
@@ -196,10 +196,8 @@ contract StakeIt is EIP712 {
 
     function _recordVote(uint256 id, uint8 period, address referee, bool kept, uint64 revision) private {
         Commitment storage c = _get(id);
+        _checkVoter(c, id, period, referee);
         if (c.settled) revert AlreadySettled();
-        if (!isReferee[id][referee]) revert NotAReferee();
-        if (period >= c.terms.periods) revert InvalidTerms();
-        if (block.timestamp < c.startedAt + (uint256(period) + 1) * c.terms.periodLength) revert PeriodNotOver();
         if (_votingClosed(c)) revert VotingClosed();
 
         Ballot storage ballot = ballots[id][period][referee];
@@ -261,6 +259,13 @@ contract StakeIt is EIP712 {
             if (!_send(payee, c.amount)) revert PaymentFailed();
         }
         emit Settled(id, result, payee, c.amount);
+    }
+
+    /// @dev Only a referee may vote, and only on a period that is over.
+    function _checkVoter(Commitment storage c, uint256 id, uint8 period, address referee) private view {
+        if (!isReferee[id][referee]) revert NotAReferee();
+        if (period >= c.terms.periods) revert InvalidTerms();
+        if (block.timestamp < c.startedAt + (uint256(period) + 1) * c.terms.periodLength) revert PeriodNotOver();
     }
 
     /// @dev Late votes may still settle an open question, but not reopen a closed one.

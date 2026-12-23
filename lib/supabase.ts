@@ -19,7 +19,11 @@ const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 
 export const supabase = supabaseUrl && supabaseKey
-  ? createClient(supabaseUrl, supabaseKey, { auth: { persistSession: false, autoRefreshToken: false } })
+  ? createClient(supabaseUrl, supabaseKey, {
+      auth: { persistSession: false, autoRefreshToken: false },
+      // Next.js 14 caches fetch by default, which would show old votes and payments.
+      global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
+    })
   : null;
 
 export function getClient() {
