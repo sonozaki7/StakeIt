@@ -1,3 +1,5 @@
+> **Out of date.** This is from the first prototype. The simulated steps and some features it describes are gone.
+
 # StakeIt - Live Demo Playbook
 
 A step-by-step script for a ~4 minute live demo. Failure case first, then redemption.

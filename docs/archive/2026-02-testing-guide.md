@@ -1,3 +1,5 @@
+> **Out of date.** This is from the first prototype. The simulated steps and some features it describes are gone.
+
 # StakeIt - Complete Testing Guide
 
 Everything you need to verify the app works before demo day.
