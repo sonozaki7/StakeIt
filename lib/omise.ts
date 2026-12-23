@@ -1,11 +1,16 @@
 import Omise from 'omise';
-import { OmiseWebhookEvent } from '@/types';
+import { OmiseChargeResponse } from '@/types';
 
 function getOmiseClient() {
   return Omise({
     publicKey: process.env.OMISE_PUBLIC_KEY,
     secretKey: process.env.OMISE_SECRET_KEY,
   });
+}
+
+export interface PaidCharge {
+  chargeId: string;
+  amountThb: number;
 }
 
 interface PromptPayChargeResult {
@@ -59,19 +64,16 @@ export async function createPromptPayCharge(
   }
 }
 
-export function parseWebhookEvent(body: unknown): OmiseWebhookEvent | null {
-  try {
-    const event = body as OmiseWebhookEvent;
-    if (!event.key || !event.data || !event.data.id) {
-      return null;
-    }
-    return event;
-  } catch (error) {
-    console.error('Error parsing webhook event:', error);
-    return null;
-  }
+/**
+ * A webhook body is only a hint: anyone can post one, and Omise's own advice is
+ * to look the charge up. This asks Omise, using our secret key, what happened.
+ */
+export async function getPaidCharge(chargeId: string): Promise<PaidCharge | null> {
+  const charge = await getOmiseClient().charges.retrieve(chargeId);
+  return toPaidCharge(charge as unknown as OmiseChargeResponse);
 }
 
-export function isChargeComplete(event: OmiseWebhookEvent): boolean {
-  return event.key === 'charge.complete' && event.data.status === 'successful';
+export function toPaidCharge(charge: OmiseChargeResponse): PaidCharge | null {
+  const paid = charge.status === 'successful' && charge.paid === true && charge.currency.toLowerCase() === 'thb';
+  return paid ? { chargeId: charge.id, amountThb: charge.amount / 100 } : null;
 }

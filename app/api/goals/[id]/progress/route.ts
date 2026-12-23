@@ -1,90 +1,64 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getGoal, createProgressUpdate, getProgressUpdates } from '@/lib/supabase';
+import { isTimestampRecent, parseExifFromBuffer } from '@/lib/exif';
+import { detectImage, MAX_PHOTO_BYTES } from '@/lib/image';
+import { createProgressUpdate, getGoal, uploadProgressPhoto } from '@/lib/supabase';
+import { isGoalOwner } from '@/lib/webhook-auth';
 
-const progressSchema = z.object({
-  userId: z.string().min(1),
-  weekNumber: z.number().int().positive(),
-  photoUrls: z.array(z.string()).optional(),
-  locationLat: z.number().optional(),
-  locationLng: z.number().optional(),
-  notes: z.string().max(1000).optional(),
-  exifTimestamp: z.string().optional(),
-});
+const notesSchema = z.string().trim().max(1000);
 
+function fail(error: string, status: number): NextResponse {
+  return NextResponse.json({ success: false, error }, { status });
+}
+
+/** Form fields: notes, photo, or both. Needs the owner token from goal creation. */
 export async function POST(
   request: NextRequest,
   { params }: { params: { id: string } }
 ): Promise<NextResponse> {
   try {
-    const body = await request.json();
-    const validation = progressSchema.safeParse(body);
+    const id = z.string().uuid().safeParse(params.id);
+    const goal = id.success ? await getGoal(id.data) : null;
+    if (!goal) return fail('Goal not found', 404);
+    if (!isGoalOwner(request.headers, goal.owner_token_hash)) {
+      return fail('Only the person who made this goal can post progress', 403);
+    }
+    if (goal.status !== 'active') return fail('Goal is not active', 400);
 
-    if (!validation.success) {
-      return NextResponse.json(
-        { success: false, error: 'Validation failed', details: validation.error.flatten() },
-        { status: 400 }
-      );
+    const form = await request.formData();
+    const notes = notesSchema.safeParse(form.get('notes') ?? '');
+    if (!notes.success) return fail('Notes can be up to 1,000 characters', 400);
+
+    const photo = form.get('photo');
+    const photoPaths: string[] = [];
+    const warnings: string[] = [];
+    let takenAt: Date | null = null;
+
+    if (photo instanceof Blob && photo.size > 0) {
+      if (photo.size > MAX_PHOTO_BYTES) return fail('Photos can be up to 5 MB', 413);
+      const bytes = Buffer.from(await photo.arrayBuffer());
+      const kind = detectImage(bytes);
+      if (!kind) return fail('Photos must be JPEG, PNG or WebP', 415);
+
+      takenAt = parseExifFromBuffer(bytes).timestamp;
+      if (!takenAt) warnings.push('The photo does not say when it was taken');
+      else if (!isTimestampRecent(takenAt)) warnings.push('The photo is more than an hour old');
+      photoPaths.push(await uploadProgressPhoto(goal.id, bytes, kind));
     }
 
-    const goalId = params.id;
-    const data = validation.data;
+    if (!notes.data && photoPaths.length === 0) return fail('Add a note or a photo', 400);
 
-    const goal = await getGoal(goalId);
-    if (!goal) {
-      return NextResponse.json(
-        { success: false, error: 'Goal not found' },
-        { status: 404 }
-      );
-    }
+    await createProgressUpdate(goal.id, {
+      userId: goal.user_id,
+      weekNumber: goal.current_week,
+      photoUrls: photoPaths,
+      notes: notes.data || undefined,
+      exifTimestamp: takenAt?.toISOString(),
+    });
 
-    if (goal.status !== 'active') {
-      return NextResponse.json(
-        { success: false, error: 'Goal is not active' },
-        { status: 400 }
-      );
-    }
-
-    if (data.userId !== goal.user_id) {
-      return NextResponse.json(
-        { success: false, error: 'Only the goal owner can submit progress updates' },
-        { status: 403 }
-      );
-    }
-
-    const update = await createProgressUpdate(goalId, data);
-
-    return NextResponse.json({ success: true, progressUpdate: update }, { status: 201 });
+    return NextResponse.json({ success: true, warnings }, { status: 201 });
   } catch (error) {
     console.error('API Error (POST /api/goals/[id]/progress):', error);
-    return NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
-  }
-}
-
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: { id: string } }
-): Promise<NextResponse> {
-  try {
-    const goal = await getGoal(params.id);
-    if (!goal) {
-      return NextResponse.json(
-        { success: false, error: 'Goal not found' },
-        { status: 404 }
-      );
-    }
-
-    const updates = await getProgressUpdates(params.id);
-
-    return NextResponse.json({ success: true, progressUpdates: updates });
-  } catch (error) {
-    console.error('API Error (GET /api/goals/[id]/progress):', error);
-    return NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : 'Unknown error' },
-      { status: 500 }
-    );
+    return fail('Could not save your progress', 500);
   }
 }

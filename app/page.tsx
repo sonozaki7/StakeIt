@@ -20,8 +20,8 @@ export default function HomePage(): React.ReactElement {
           Put Your Money Where<br />Your Mouth Is
         </h2>
         <p className="text-xl text-gray-600 dark:text-gray-300 mb-8 max-w-2xl mx-auto">
-          Create commitment contracts with real apps you already use. Stake real money,
-          get verified automatically via zkTLS, and succeed or face the consequences.
+          Make a promise to yourself, put a stake behind it, and let your friends
+          decide each week whether you kept it.
         </p>
         <div className="flex gap-4 justify-center">
           <Link
@@ -50,25 +50,25 @@ export default function HomePage(): React.ReactElement {
           {[
             {
               step: '1',
-              title: 'Pick an App',
+              title: 'Set a Goal',
               desc: 'Choose from Duolingo, GitHub, Strava, LeetCode, or Headspace and set a target.',
               icon: '🎯',
             },
             {
               step: '2',
               title: 'Stake Money',
-              desc: 'Put down real money via PromptPay. Choose what happens if you fail.',
+              desc: 'Choose an amount, and what happens to it if you do not follow through.',
               icon: '💰',
             },
             {
               step: '3',
               title: 'Get Verified',
-              desc: 'Progress is verified automatically via zkTLS — cryptographic proof from the app itself.',
+              desc: 'Your friends look at your progress and vote each week.',
               icon: '🔐',
             },
             {
               step: '4',
-              title: 'Win or Lose',
+              title: 'Keep Your Word',
               desc: 'Succeed and get your money back. Fail and face your chosen penalty.',
               icon: '🏆',
             },

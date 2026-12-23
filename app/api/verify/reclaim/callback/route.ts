@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { verifyProof, meetsThreshold } from '@/lib/reclaim';
+import { verifyProof, meetsThreshold, ZKTLS_ENABLED } from '@/lib/reclaim';
 import {
   updateZkVerification,
   getGoal,
@@ -11,10 +11,12 @@ import { recordOnChain } from '@/lib/thirdweb';
 import { ReclaimProof } from '@/types';
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
+  if (!ZKTLS_ENABLED) {
+    return NextResponse.json({ success: false, error: 'zkTLS checks are switched off' }, { status: 503 });
+  }
+
   try {
     const proofData: ReclaimProof = await request.json();
-
-    console.log('Received Reclaim callback:', JSON.stringify(proofData, null, 2));
 
     // Extract goal info from context
     let goalId: string;

@@ -39,6 +39,7 @@ export interface Goal {
   hold_months: number | null;
   frozen_balance_thb: number;
   frozen_until: string | null;
+  owner_token_hash: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -160,6 +161,7 @@ export interface CreateGoalRequest {
   zkThresholdType?: string | null;
   holdMonths?: number;
   frozenBalanceThb?: number;
+  ownerTokenHash?: string;
   referees?: Array<{
     userId: string;
     userName: string;
@@ -178,30 +180,40 @@ export interface CreateGoalResponse {
   error?: string;
 }
 
-export interface VoteRequest {
-  refereeUserId: string;
-  refereeUserName?: string;
-  refereePlatform: Platform;
-  week: number;
-  vote: boolean;
-}
-
-export interface VoteResponse {
-  success: boolean;
-  weekStatus?: {
-    yesVotes: number;
-    noVotes: number;
-    totalReferees: number;
-    passed: boolean | null;
-  };
-  error?: string;
-}
-
 export interface GoalWithDetails extends Goal {
   referees: Referee[];
   weekly_results: WeeklyResult[];
   votes: Vote[];
   progress_updates: ProgressUpdate[];
+}
+
+/** What anyone with the goal's link may see. Built by lib/public-goal.ts. */
+export interface PublicGoal
+  extends Pick<
+    Goal,
+    | 'id'
+    | 'user_name'
+    | 'goal_name'
+    | 'description'
+    | 'stake_amount_thb'
+    | 'duration_weeks'
+    | 'status'
+    | 'start_date'
+    | 'end_date'
+    | 'current_week'
+    | 'weeks_passed'
+    | 'weeks_failed'
+    | 'payment_qr_url'
+    | 'penalty_type'
+    | 'final_vote_status'
+    | 'verification_type'
+    | 'frozen_balance_thb'
+    | 'frozen_until'
+    | 'created_at'
+  > {
+  referees: Pick<Referee, 'id' | 'user_name' | 'platform'>[];
+  weekly_results: Pick<WeeklyResult, 'week_number' | 'yes_votes' | 'no_votes' | 'passed'>[];
+  progress_updates: Pick<ProgressUpdate, 'id' | 'week_number' | 'photo_urls' | 'notes' | 'submitted_at'>[];
 }
 
 // ============================================================
@@ -213,6 +225,7 @@ export interface OmiseChargeResponse {
   amount: number;
   currency: string;
   status: string;
+  paid: boolean;
   source: {
     type: string;
     scannable_code?: {
@@ -222,19 +235,6 @@ export interface OmiseChargeResponse {
     };
   };
   metadata: Record<string, string>;
-}
-
-export interface OmiseWebhookEvent {
-  key: string;
-  data: {
-    id: string;
-    amount: number;
-    status: string;
-    metadata?: {
-      goal_id?: string;
-      user_id?: string;
-    };
-  };
 }
 
 export interface TwilioWebhookBody {

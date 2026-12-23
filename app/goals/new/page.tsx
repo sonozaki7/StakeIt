@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { parseDuration } from '@/lib/duration';
+import { saveOwnerToken } from '@/lib/owner-storage';
 
 // ============================================================
 // APP CATALOG (mirrors Telegram bot's APP_CATALOG)
@@ -13,7 +15,6 @@ interface MetricDef {
   emoji: string;
   unit: string;
   presets: number[];
-  hasZkTls: boolean;
 }
 
 interface AppDef {
@@ -28,44 +29,44 @@ const APP_CATALOG: AppDef[] = [
   {
     key: 'duolingo', name: 'Duolingo', emoji: '🦉', tagline: 'Learn Languages',
     metrics: [
-      { key: 'xp_earned', label: 'XP Earned', emoji: '⭐', unit: 'XP', presets: [100, 500, 1000, 2000], hasZkTls: true },
-      { key: 'streak_days', label: 'Streak Days', emoji: '🔥', unit: 'days', presets: [7, 14, 30, 60], hasZkTls: true },
-      { key: 'lessons', label: 'Lessons Completed', emoji: '📚', unit: 'lessons', presets: [5, 10, 20, 50], hasZkTls: true },
+      { key: 'xp_earned', label: 'XP Earned', emoji: '⭐', unit: 'XP', presets: [100, 500, 1000, 2000] },
+      { key: 'streak_days', label: 'Streak Days', emoji: '🔥', unit: 'days', presets: [7, 14, 30, 60] },
+      { key: 'lessons', label: 'Lessons Completed', emoji: '📚', unit: 'lessons', presets: [5, 10, 20, 50] },
     ],
   },
   {
     key: 'github', name: 'GitHub', emoji: '💻', tagline: 'Code Daily',
     metrics: [
-      { key: 'contributions', label: 'Total Contributions', emoji: '📊', unit: 'contributions', presets: [10, 30, 50, 100], hasZkTls: true },
-      { key: 'commits', label: 'Commits Pushed', emoji: '✅', unit: 'commits', presets: [10, 30, 50, 100], hasZkTls: true },
-      { key: 'prs', label: 'Pull Requests', emoji: '🔀', unit: 'PRs', presets: [2, 5, 10, 20], hasZkTls: true },
-      { key: 'streak', label: 'Contribution Streak', emoji: '🔥', unit: 'days', presets: [7, 14, 30, 60], hasZkTls: true },
+      { key: 'contributions', label: 'Total Contributions', emoji: '📊', unit: 'contributions', presets: [10, 30, 50, 100] },
+      { key: 'commits', label: 'Commits Pushed', emoji: '✅', unit: 'commits', presets: [10, 30, 50, 100] },
+      { key: 'prs', label: 'Pull Requests', emoji: '🔀', unit: 'PRs', presets: [2, 5, 10, 20] },
+      { key: 'streak', label: 'Contribution Streak', emoji: '🔥', unit: 'days', presets: [7, 14, 30, 60] },
     ],
   },
   {
     key: 'strava', name: 'Strava', emoji: '🏃', tagline: 'Stay Active',
     metrics: [
-      { key: 'distance_km', label: 'Distance (km)', emoji: '📏', unit: 'km', presets: [10, 25, 50, 100], hasZkTls: false },
-      { key: 'activities', label: 'Workouts', emoji: '🏋️', unit: 'workouts', presets: [3, 5, 10, 20], hasZkTls: false },
-      { key: 'duration_min', label: 'Active Minutes', emoji: '⏱', unit: 'min', presets: [60, 150, 300, 600], hasZkTls: false },
-      { key: 'elevation_m', label: 'Elevation Gain', emoji: '⛰', unit: 'm', presets: [500, 1000, 2000, 5000], hasZkTls: false },
+      { key: 'distance_km', label: 'Distance (km)', emoji: '📏', unit: 'km', presets: [10, 25, 50, 100] },
+      { key: 'activities', label: 'Workouts', emoji: '🏋️', unit: 'workouts', presets: [3, 5, 10, 20] },
+      { key: 'duration_min', label: 'Active Minutes', emoji: '⏱', unit: 'min', presets: [60, 150, 300, 600] },
+      { key: 'elevation_m', label: 'Elevation Gain', emoji: '⛰', unit: 'm', presets: [500, 1000, 2000, 5000] },
     ],
   },
   {
     key: 'leetcode', name: 'LeetCode', emoji: '🧠', tagline: 'Sharpen Skills',
     metrics: [
-      { key: 'problems_solved', label: 'Problems Solved', emoji: '✅', unit: 'problems', presets: [5, 10, 20, 50], hasZkTls: true },
-      { key: 'medium_solved', label: 'Medium Problems', emoji: '🟡', unit: 'problems', presets: [3, 5, 10, 20], hasZkTls: true },
-      { key: 'hard_solved', label: 'Hard Problems', emoji: '🔴', unit: 'problems', presets: [1, 3, 5, 10], hasZkTls: true },
-      { key: 'contest_rating', label: 'Contest Rating', emoji: '🏆', unit: 'rating', presets: [1400, 1600, 1800, 2000], hasZkTls: true },
+      { key: 'problems_solved', label: 'Problems Solved', emoji: '✅', unit: 'problems', presets: [5, 10, 20, 50] },
+      { key: 'medium_solved', label: 'Medium Problems', emoji: '🟡', unit: 'problems', presets: [3, 5, 10, 20] },
+      { key: 'hard_solved', label: 'Hard Problems', emoji: '🔴', unit: 'problems', presets: [1, 3, 5, 10] },
+      { key: 'contest_rating', label: 'Contest Rating', emoji: '🏆', unit: 'rating', presets: [1400, 1600, 1800, 2000] },
     ],
   },
   {
     key: 'headspace', name: 'Headspace', emoji: '🧘', tagline: 'Be Mindful',
     metrics: [
-      { key: 'meditation_min', label: 'Meditation Time', emoji: '🕐', unit: 'min', presets: [30, 60, 120, 300], hasZkTls: false },
-      { key: 'sessions', label: 'Sessions', emoji: '📿', unit: 'sessions', presets: [3, 7, 14, 30], hasZkTls: false },
-      { key: 'mindful_streak', label: 'Mindful Streak', emoji: '🔥', unit: 'days', presets: [7, 14, 21, 30], hasZkTls: false },
+      { key: 'meditation_min', label: 'Meditation Time', emoji: '🕐', unit: 'min', presets: [30, 60, 120, 300] },
+      { key: 'sessions', label: 'Sessions', emoji: '📿', unit: 'sessions', presets: [3, 7, 14, 30] },
+      { key: 'mindful_streak', label: 'Mindful Streak', emoji: '🔥', unit: 'days', presets: [7, 14, 21, 30] },
     ],
   },
 ];
@@ -85,14 +86,10 @@ const CHARITY_OPTIONS = [
   { code: 'trees', name: 'One Tree Planted', emoji: '🌳' },
 ];
 
-const DURATION_OPTIONS = [
-  { label: '3 days', weeks: 3, display: '3 days' },
-  { label: '7 days', weeks: 7, display: '7 days' },
-  { label: '2 weeks', weeks: 2, display: '2 weeks' },
-  { label: '4 weeks', weeks: 4, display: '4 weeks' },
-  { label: '1 month', weeks: 4, display: '1 month' },
-  { label: '3 months', weeks: 12, display: '3 months' },
-];
+const DURATION_OPTIONS = [1, 2, 4, 8, 12, 26].map((weeks) => ({
+  weeks,
+  label: `${weeks} week${weeks === 1 ? '' : 's'}`,
+}));
 
 const AMOUNT_PRESETS = [100, 500, 1000, 2000];
 
@@ -128,18 +125,6 @@ export default function NewGoalPage(): React.ReactElement {
   const app = selectedApp !== null ? APP_CATALOG[selectedApp] : null;
   const metric = app && selectedMetric !== null ? app.metrics[selectedMetric] : null;
 
-  function parseDuration(input: string): { weeks: number; label: string } | null {
-    const trimmed = input.trim().toLowerCase();
-    const match = trimmed.match(/^(\d+)\s*(d|day|days|w|wk|wks|week|weeks|m|mo|mon|month|months)$/);
-    if (!match) return null;
-    const num = parseInt(match[1], 10);
-    if (num <= 0 || num > 365) return null;
-    const unit = match[2];
-    if (unit.startsWith('d')) return { weeks: num, label: `${num} day${num > 1 ? 's' : ''}` };
-    if (unit.startsWith('w')) return { weeks: num, label: `${num} week${num > 1 ? 's' : ''}` };
-    return { weeks: num * 4, label: `${num} month${num > 1 ? 's' : ''}` };
-  }
-
   function buildGoalName(): string {
     if (!app || !metric || !target) return '';
     return `${app.name}: ${target} ${metric.unit} (${metric.label})`;
@@ -160,8 +145,6 @@ export default function NewGoalPage(): React.ReactElement {
           durationWeeks,
           penaltyType,
           ...(penaltyType === 'delayed_refund' ? { holdMonths: freezeMonths } : {}),
-          platform: 'web',
-          userId: `web_${crypto.randomUUID()}`,
           userName: userName || 'Web User',
         }),
       });
@@ -173,6 +156,7 @@ export default function NewGoalPage(): React.ReactElement {
         return;
       }
 
+      saveOwnerToken(data.goal.id, data.ownerToken);
       setResult(data.goal);
     } catch {
       setError('Network error. Please try again.');
@@ -390,11 +374,6 @@ export default function NewGoalPage(): React.ReactElement {
                     <span className="text-xl">{m.emoji}</span>
                     <span className="font-medium text-gray-900 dark:text-white">{m.label}</span>
                   </div>
-                  {m.hasZkTls && (
-                    <span className="text-xs px-2 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-full">
-                      🔐 zkTLS
-                    </span>
-                  )}
                 </button>
               ))}
               <button
@@ -476,7 +455,7 @@ export default function NewGoalPage(): React.ReactElement {
                     key={d.label}
                     onClick={() => {
                       setDurationWeeks(d.weeks);
-                      setDurationLabel(d.display);
+                      setDurationLabel(d.label);
                       setCustomDuration('');
                       setStep('penalty');
                     }}
@@ -719,14 +698,6 @@ export default function NewGoalPage(): React.ReactElement {
                   <span className="text-sm text-gray-500 dark:text-gray-400">Stake</span>
                   <span className="font-bold text-lg text-gray-900 dark:text-white">฿{stakeAmount.toLocaleString()}</span>
                 </div>
-                {metric.hasZkTls && (
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-gray-500 dark:text-gray-400">Verification</span>
-                    <span className="text-sm px-2 py-1 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-400 rounded-full">
-                      🔐 zkTLS (automatic)
-                    </span>
-                  </div>
-                )}
               </div>
 
               {error && (

@@ -1,30 +1,31 @@
 'use client';
 
-import { useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
+import { isReclaimUrl } from '@/lib/reclaim-url';
 
-export default function VerifyRedirectPage(): JSX.Element {
-  const searchParams = useSearchParams();
+function VerifyRedirect(): React.ReactElement {
+  const redirect = useSearchParams().get('redirect');
+  const [blocked, setBlocked] = useState(false);
 
   useEffect(() => {
-    const redirectUrl = searchParams.get('redirect');
-
-    if (redirectUrl) {
-      window.location.href = decodeURIComponent(redirectUrl);
-    }
-  }, [searchParams]);
+    if (redirect && isReclaimUrl(redirect)) window.location.replace(redirect);
+    else setBlocked(true);
+  }, [redirect]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="text-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-orange-500 mx-auto mb-4"></div>
-        <h1 className="text-xl font-semibold text-gray-900">
-          Redirecting to verification...
-        </h1>
-        <p className="text-gray-600 mt-2">
-          You&apos;ll be asked to log in to prove your activity.
-        </p>
-      </div>
-    </div>
+    <p className="text-lg text-gray-700">
+      {blocked ? 'This verification link is not valid.' : 'Opening verification…'}
+    </p>
+  );
+}
+
+export default function VerifyRedirectPage(): React.ReactElement {
+  return (
+    <main className="min-h-screen flex items-center justify-center bg-gray-50">
+      <Suspense>
+        <VerifyRedirect />
+      </Suspense>
+    </main>
   );
 }

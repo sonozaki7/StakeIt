@@ -1,100 +1,104 @@
 # StakeIt
 
-A commitment contract platform where users stake real money on their goals and friends verify weekly progress.
+[![CI](https://github.com/sonozaki7/StakeIt/actions/workflows/ci.yml/badge.svg)](https://github.com/sonozaki7/StakeIt/actions/workflows/ci.yml)
 
-## Tech Stack
+**Put something real behind the promises you make to yourself.**
 
-- **Framework:** Next.js 14 (App Router)
-- **Language:** TypeScript (strict mode)
-- **Database:** Supabase (PostgreSQL)
-- **Telegram Bot:** Grammy.js
-- **WhatsApp:** Twilio
-- **Payments:** Omise (PromptPay QR)
-- **Styling:** Tailwind CSS
-- **Validation:** Zod
+A promise to yourself is the easiest one to break, because nobody notices. With StakeIt you set a goal, put a stake
+behind it, and let your friends decide each week whether you kept it.
 
-## Setup
+> **Not ready for real money.** StakeIt is under development and has not been audited. Use test keys only.
 
-### 1. Clone and install
+## Status
 
-```bash
-git clone <repo-url>
-cd stakeit
-npm install
-```
+| Part | Today |
+| --- | --- |
+| Database access rules | Done, with tests |
+| Post progress with notes and photos on the web | Works |
+| Telegram and WhatsApp messages, PromptPay in test mode | Written, and forged requests are blocked. Not tested end to end |
+| Weekly vote by friends | Votes are counted, but nothing sends the weekly question yet |
+| Return the stake when you succeed | **Not built** |
+| Stakes held by a smart contract instead of by StakeIt | Next |
+| Automatic checks with zkTLS | Switched off until they are safe |
 
-### 2. Configure environment
+### Where it is going
 
-```bash
-cp .env.example .env.local
-```
+The next version moves the stake into a smart contract, on a test network first:
 
-Fill in all values in `.env.local`:
+- **Nobody can take the stake out early.** Not you, not your friends, and not whoever runs the server.
+- **Keep your promise and all of it comes back.** There is no fee.
+- **Break it and the stake goes where you chose at the start.** That choice is locked.
+- **Nobody profits when you fail.** There is no pot, there are no odds, and nobody can stake against you.
 
-| Variable | Description |
-|----------|-------------|
-| `NEXT_PUBLIC_BASE_URL` | Your app URL (e.g., `http://localhost:3000`) |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role key |
-| `TELEGRAM_BOT_TOKEN` | Telegram bot token from @BotFather |
-| `TWILIO_ACCOUNT_SID` | Twilio account SID |
-| `TWILIO_AUTH_TOKEN` | Twilio auth token |
-| `TWILIO_WHATSAPP_NUMBER` | Twilio WhatsApp number |
-| `OMISE_PUBLIC_KEY` | Omise public key |
-| `OMISE_SECRET_KEY` | Omise secret key |
+## Run it
 
-### 3. Set up database
-
-Run the SQL in `supabase/schema.sql` in your Supabase SQL Editor.
-
-### 4. Run locally
+You need Node 22, Docker and the [Supabase CLI](https://supabase.com/docs/guides/cli). No accounts.
 
 ```bash
+git clone https://github.com/sonozaki7/StakeIt.git && cd StakeIt
+npm ci
+npm run db:start             # starts a local database and prints its keys
+cp .env.example .env.local   # paste the service_role key into it
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000).
+Open <http://localhost:3000>. Creating a goal also needs [Omise test keys](https://docs.omise.co/api-keys) for now.
 
-## Bot Commands
+<details>
+<summary>Connect a Telegram bot</summary>
 
-### Telegram
-
-| Command | Description |
-|---------|-------------|
-| `/start` | Welcome message |
-| `/help` | List all commands |
-| `/commit "goal" amount weeks` | Create a new goal |
-| `/status` | Show your active goals |
-| `/goals` | Show all goals in group |
-
-### WhatsApp
-
-| Command | Description |
-|---------|-------------|
-| `help` | Show instructions |
-| `commit "goal" amount weeks` | Create a new goal |
-| `status` | Show active goals |
-| `vote <goalId> yes/no` | Vote on a goal |
-
-## API Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/health` | Health check |
-| POST | `/api/goals` | Create a goal |
-| GET | `/api/goals` | List goals |
-| GET | `/api/goals/[id]` | Get goal details |
-| POST | `/api/goals/[id]/vote` | Submit a vote |
-| POST | `/api/telegram/webhook` | Telegram bot webhook |
-| POST | `/api/whatsapp/webhook` | WhatsApp webhook |
-| POST | `/api/payments/webhook` | Omise payment webhook |
-
-## Deployment
-
-Deploy to Vercel:
+1. Get a token from [@BotFather](https://t.me/BotFather) and put it in `.env.local`.
+2. Make up a long random `TELEGRAM_WEBHOOK_SECRET`, for example with `openssl rand -hex 32`.
+3. Tell Telegram where your app is. It needs a public https address.
 
 ```bash
-npm run build
+curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
+  -d "url=$NEXT_PUBLIC_BASE_URL/api/telegram/webhook" \
+  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
 ```
 
-Set all environment variables in your hosting platform. Set up webhook URLs for Telegram, WhatsApp, and Omise to point to your deployed API endpoints.
+</details>
+
+<details>
+<summary>Connect Omise test payments</summary>
+
+A goal starts only after Omise reports the payment, so it needs to reach your app at a public https address.
+
+1. Put your **test** keys in `.env.local`.
+2. In the Omise test dashboard, set the webhook to `https://your-address/api/payments/webhook`.
+3. Create a goal, then mark its charge as successful in the dashboard.
+
+</details>
+
+## How it is built
+
+Next.js 14 (App Router), TypeScript, Supabase (Postgres and Storage), grammY, Tailwind CSS and Zod.
+
+```
+app/                   pages and API routes
+lib/                   database access, webhook checks, the bot
+supabase/migrations/   tables and access rules
+supabase/tests/        tests that run inside the database
+tests/                 unit tests, and an attack on the database with the public key
+```
+
+### Who can touch the data
+
+The browser never talks to the database. Only the server does, with the service role key, so the public API roles need no
+access at all:
+
+1. Row level security is on for every table, with **no policies**. Nothing matches, so nothing is allowed.
+2. `anon` and `authenticated` also have **no table privileges**. A policy added by mistake would still open nothing.
+3. Photos are in a private bucket. The server hands out links that expire after an hour.
+
+The first version got this wrong: its policies were `for all using (true)` with no role, which let anyone with the public
+key read and change every row.
+[The migration that closes it](supabase/migrations/20261223000000_deny_public_access.sql) explains the mistake, and
+[the tests](supabase/tests/access_test.sql) fail if any new table is left open. **If you set up a database before
+version 0.2, run that migration on it.**
+
+[SECURITY.md](SECURITY.md) covers webhooks, tokens, known gaps, and how to report a problem.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Released under the [MIT License](LICENSE).

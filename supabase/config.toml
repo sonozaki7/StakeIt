@@ -1,0 +1,41 @@
+# Local Supabase for development and tests. Start it with: npm run db:start
+project_id = "stakeit"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[db.seed]
+enabled = false
+
+[storage]
+enabled = true
+file_size_limit = "5MiB"
+
+# StakeIt has no Supabase Auth users. This is on only because the CLI hides the
+# local API keys when it is off.
+[auth]
+enabled = true
+
+[studio]
+enabled = false
+
+[realtime]
+enabled = false
+
+[inbucket]
+enabled = false
+
+[analytics]
+enabled = false
+
+[edge_runtime]
+enabled = false

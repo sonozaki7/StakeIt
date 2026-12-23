@@ -1,86 +1,50 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { parseWebhookEvent, isChargeComplete } from '@/lib/omise';
-import { completePayment, getGoal, updateGoal } from '@/lib/supabase';
+import { z } from 'zod';
+import { getPaidCharge } from '@/lib/omise';
+import { completePayment } from '@/lib/supabase';
 import { Goal } from '@/types';
 
-async function activateGoal(goalId: string): Promise<Goal | null> {
-  const goal = await getGoal(goalId);
-  if (!goal) return null;
-
-  const now = new Date();
-  const goalEndDate = new Date(now);
-  goalEndDate.setDate(goalEndDate.getDate() + 7 * goal.duration_weeks);
-
-  const updated = await updateGoal(goalId, {
-    status: 'active',
-    start_date: now.toISOString(),
-    end_date: goalEndDate.toISOString(),
-    current_week: 1,
-  } as Partial<Goal>);
-
-  return updated;
-}
+// Only the charge ID is used. Everything else is looked up at Omise.
+const eventSchema = z.object({
+  key: z.literal('charge.complete'),
+  data: z.object({ id: z.string().regex(/^chrg_[a-z0-9_]+$/).max(100) }),
+});
 
 async function notifyActivation(goal: Goal): Promise<void> {
-  if (!goal.group_id) return;
-
-  if (goal.platform === 'telegram') {
-    const { notifyGoalActivated } = await import('@/lib/telegram');
-    await notifyGoalActivated(goal);
-  } else if (goal.platform === 'whatsapp') {
-    const { notifyWhatsAppGoalActivated } = await import('@/lib/whatsapp');
-    await notifyWhatsAppGoalActivated(goal);
+  try {
+    if (goal.platform === 'telegram' && goal.group_id) {
+      const { notifyGoalActivated } = await import('@/lib/telegram');
+      await notifyGoalActivated(goal);
+    } else if (goal.platform === 'whatsapp') {
+      const { notifyWhatsAppGoalActivated } = await import('@/lib/whatsapp');
+      await notifyWhatsAppGoalActivated(goal);
+    }
+  } catch (error) {
+    // The goal has started. A failed message must not make Omise send this again.
+    console.error('Could not announce the goal:', error);
   }
 }
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  try {
-    const body = await request.json();
-    const event = parseWebhookEvent(body);
+  if (!process.env.OMISE_SECRET_KEY) {
+    return NextResponse.json({ success: false, error: 'Payments are not set up' }, { status: 503 });
+  }
 
-    if (!event) {
-      console.error('Invalid webhook event received');
+  try {
+    const event = eventSchema.safeParse(await request.json().catch(() => null));
+    if (!event.success) {
+      // Omise sends many event types. Accept the ones we don't use.
       return NextResponse.json({ received: true });
     }
 
-    if (isChargeComplete(event)) {
-      const goalId = event.data.metadata?.goal_id;
-
-      if (goalId) {
-        // Try to complete via payment record (normal Omise flow)
-        const payment = await completePayment(event.data.id);
-
-        if (payment && payment.goal_id !== goalId) {
-          console.error(
-            `Webhook goal_id mismatch: metadata says ${goalId}, payment belongs to ${payment.goal_id}`
-          );
-          return NextResponse.json({ received: true });
-        }
-
-        if (payment) {
-          // Payment found and goal activated via completePayment
-          const goal = await getGoal(goalId);
-          if (goal) await notifyActivation(goal);
-        } else {
-          // No payment record found (e.g. demo/test simulation)
-          // Activate the goal directly using the metadata goal_id
-          console.log(`No payment record for charge ${event.data.id}, activating goal ${goalId} directly`);
-          const goal = await activateGoal(goalId);
-          if (goal) await notifyActivation(goal);
-        }
-      }
-    }
+    const charge = await getPaidCharge(event.data.data.id);
+    const goal = charge && (await completePayment(charge));
+    if (goal) await notifyActivation(goal);
 
     return NextResponse.json({ received: true });
   } catch (error) {
     console.error('Payment webhook error:', error);
-    return NextResponse.json({ received: true });
+    // Not a 200, so that Omise tries again.
+    return NextResponse.json({ success: false, error: 'Could not confirm the payment' }, { status: 500 });
   }
-}
-
-export async function GET(): Promise<NextResponse> {
-  return NextResponse.json({
-    status: 'ok',
-    endpoint: 'Omise Payment Webhook',
-  });
 }

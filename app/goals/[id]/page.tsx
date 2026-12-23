@@ -3,14 +3,16 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { GoalWithDetails } from '@/types';
+import { loadOwnerToken } from '@/lib/owner-storage';
+import { PublicGoal } from '@/types';
 
 export default function GoalDetailPage(): React.ReactElement {
   const params = useParams();
   const id = params.id as string;
-  const [goal, setGoal] = useState<GoalWithDetails | null>(null);
+  const [goal, setGoal] = useState<PublicGoal | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [ownerToken, setOwnerToken] = useState<string | null>(null);
 
   // Progress form state
   const [showProgressForm, setShowProgressForm] = useState(false);
@@ -39,76 +41,39 @@ export default function GoalDetailPage(): React.ReactElement {
 
   useEffect(() => {
     fetchGoal();
-  }, [fetchGoal]);
+    setOwnerToken(loadOwnerToken(id));
+  }, [fetchGoal, id]);
 
   async function handleProgressSubmit(e: React.FormEvent): Promise<void> {
     e.preventDefault();
-    if (!goal) return;
+    if (!goal || !ownerToken) return;
 
     setProgressLoading(true);
     setProgressMessage('');
 
     try {
-      if (progressFile) {
-        // Upload with photo
-        const formData = new FormData();
-        formData.append('photo', progressFile);
-        formData.append('userId', goal.user_id);
-        if (progressNotes) formData.append('notes', progressNotes);
+      const form = new FormData();
+      form.append('notes', progressNotes);
+      if (progressFile) form.append('photo', progressFile);
 
-        // Try to get geolocation
-        try {
-          const position = await new Promise<GeolocationPosition>((resolve, reject) => {
-            navigator.geolocation.getCurrentPosition(resolve, reject, { timeout: 5000 });
-          });
-          formData.append('locationLat', position.coords.latitude.toString());
-          formData.append('locationLng', position.coords.longitude.toString());
-        } catch {
-          // Location not available
-        }
-
-        const response = await fetch(`/api/goals/${id}/progress/upload`, {
-          method: 'POST',
-          body: formData,
-        });
-        const data = await response.json();
-
-        if (!data.success) {
-          setProgressMessage(`Error: ${data.error}`);
-          return;
-        }
-
-        let msg = 'Progress update submitted!';
-        if (data.warnings?.length) {
-          msg += ` (${data.warnings.join(', ')})`;
-        }
-        setProgressMessage(msg);
-      } else {
-        // Text-only update
-        const response = await fetch(`/api/goals/${id}/progress`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: goal.user_id,
-            weekNumber: goal.current_week,
-            notes: progressNotes || undefined,
-          }),
-        });
-        const data = await response.json();
-
-        if (!data.success) {
-          setProgressMessage(`Error: ${data.error}`);
-          return;
-        }
-        setProgressMessage('Progress update submitted!');
+      const response = await fetch(`/api/goals/${id}/progress`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ownerToken}` },
+        body: form,
+      });
+      const data = await response.json();
+      if (!data.success) {
+        setProgressMessage(`Error: ${data.error}`);
+        return;
       }
 
+      setProgressMessage(['Progress saved.', ...data.warnings].join(' '));
       setProgressNotes('');
       setProgressFile(null);
       setShowProgressForm(false);
       fetchGoal();
     } catch {
-      setProgressMessage('Failed to submit progress update');
+      setProgressMessage('Error: could not reach the server');
     } finally {
       setProgressLoading(false);
     }
@@ -267,7 +232,7 @@ export default function GoalDetailPage(): React.ReactElement {
         )}
 
         {/* Submit Progress (active goals only) */}
-        {goal.status === 'active' && (
+        {goal.status === 'active' && ownerToken && (
           <div className="bg-white dark:bg-gray-800 rounded-xl shadow-sm p-6 mb-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">
@@ -287,7 +252,7 @@ export default function GoalDetailPage(): React.ReactElement {
               <form onSubmit={handleProgressSubmit} className="space-y-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
-                    Photo (camera only)
+                    Photo
                   </label>
                   <input
                     type="file"
@@ -375,12 +340,6 @@ export default function GoalDetailPage(): React.ReactElement {
 
                   {update.notes && (
                     <p className="text-sm text-gray-600 dark:text-gray-400">{update.notes}</p>
-                  )}
-
-                  {(update.location_lat != null && update.location_lng != null) && (
-                    <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
-                      📍 {update.location_lat.toFixed(4)}, {update.location_lng.toFixed(4)}
-                    </p>
                   )}
                 </div>
               ))}
