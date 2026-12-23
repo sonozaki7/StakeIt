@@ -14,11 +14,16 @@ import { stakeItAbi } from './abi';
 import { getChain, getContractAddress, PUBLIC_RPC_URL } from './config';
 import type { ContractTerms } from './terms';
 
-const rpcUrl = (): string | undefined => process.env.RPC_URL || PUBLIC_RPC_URL;
+const transport = () =>
+  http(process.env.RPC_URL || PUBLIC_RPC_URL, {
+    batch: true,
+    // Next.js 14 caches fetch by default, which would hide new votes and payouts.
+    fetchOptions: { cache: 'no-store' },
+  });
 
 let publicClient: PublicClient | undefined;
 export function getPublicClient(): PublicClient {
-  publicClient ??= createPublicClient({ chain: getChain(), transport: http(rpcUrl(), { batch: true }) }) as PublicClient;
+  publicClient ??= createPublicClient({ chain: getChain(), transport: transport() }) as PublicClient;
   return publicClient;
 }
 
@@ -34,7 +39,7 @@ export function getRelayer(): WalletClient | null {
   const key = process.env.RELAYER_PRIVATE_KEY;
   if (!key) return null;
   const account = privateKeyToAccount(key as Hex);
-  return createWalletClient({ account, chain: getChain(), transport: http(rpcUrl()) });
+  return createWalletClient({ account, chain: getChain(), transport: transport() });
 }
 
 const contract = () => ({ address: getContractAddress(), abi: stakeItAbi }) as const;

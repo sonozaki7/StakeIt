@@ -13,7 +13,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   return handle(async () => {
     if (!IS_DEMO || (await getPublicClient().getChainId()) !== getChain().id) throw new ApiError('Not found', 404);
     const { seconds } = await readJson(request, z.object({ seconds: z.number().int().min(0).max(5 * 365 * 86_400) }));
-    const chain = createTestClient({ chain: getChain(), mode: 'anvil', transport: http(PUBLIC_RPC_URL) });
+    const chain = createTestClient({ chain: getChain(), mode: 'anvil', transport: http(PUBLIC_RPC_URL, { fetchOptions: { cache: 'no-store' } }) });
     if (seconds > 0) await chain.increaseTime({ seconds });
     await chain.mine({ blocks: 1 });
     return { report: await runWorker() };
