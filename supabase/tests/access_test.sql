@@ -4,7 +4,7 @@
 -- a later migration adds.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(17);
+select plan(18);
 
 select is_empty(
     $$ select c.relname from pg_class c
@@ -37,6 +37,13 @@ select is_empty(
          and not exists (select 1 from pg_depend d where d.objid = p.oid and d.deptype = 'e')
          and has_function_privilege(r.rolname, p.oid, 'execute') $$,
     'anon and authenticated cannot call our functions'
+);
+
+create function public.added_by_a_later_migration() returns int language sql as 'select 1';
+select ok(
+    not has_function_privilege('anon', 'public.added_by_a_later_migration()', 'execute')
+    and not has_function_privilege('authenticated', 'public.added_by_a_later_migration()', 'execute'),
+    'a new function starts closed'
 );
 
 insert into public.goals (id, user_id, user_name, goal_name, stake_amount_thb, duration_weeks, platform)
