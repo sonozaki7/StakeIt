@@ -7,7 +7,8 @@ import { readMaxStake } from '@/lib/promise/chain';
 import { getContractAddress } from '@/lib/promise/config';
 import { insertPromise } from '@/lib/promise/store';
 import { announceInvite, readChatToken } from '@/lib/promise/telegram';
-import { hashGoal } from '@/lib/promise/terms';
+import { hashGoal, periodName } from '@/lib/promise/terms';
+import { repsTitle } from '@/lib/reps/words';
 import { createOwnerToken } from '@/lib/webhook-auth';
 
 export const dynamic = 'force-dynamic';
@@ -17,7 +18,10 @@ const DAY = 86_400;
 const schema = z
   .object({
     ownerName: nameSchema,
-    title: z.string().trim().min(1).max(140),
+    // For an exercise the server writes the title, so that it always says what the camera counts.
+    title: z.string().trim().max(140).default(''),
+    exercise: z.enum(['squat', 'pullup']).nullable().default(null),
+    repsTarget: z.number().int().min(1).max(10_000).nullable().default(null),
     periodSeconds: z.number().int().min(60).max(31 * DAY),
     votingSeconds: z.number().int().min(60).max(30 * DAY),
     periods: z.number().int().min(1).max(52),
@@ -27,6 +31,11 @@ const schema = z
     lockSeconds: z.number().int().min(0).max(4 * 365 * DAY).default(0),
     stakeEth: z.string().regex(/^\d{1,3}(\.\d{1,18})?$/, 'Enter an amount such as 0.001'),
     chatToken: z.string().max(200).optional(),
+  })
+  .refine((p) => p.exercise !== null || p.title !== '', { path: ['title'], message: 'Write down your promise' })
+  .refine((p) => (p.exercise === null) === (p.repsTarget === null), {
+    path: ['repsTarget'],
+    message: 'Say how many you will do',
   })
   .refine((p) => p.requiredKept <= p.periods, { path: ['requiredKept'], message: 'Cannot be more than the total' })
   .refine((p) => (p.failureKind === 'address') === (p.failureAddress !== null), {
@@ -56,6 +65,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const id = crypto.randomUUID();
     const owner = createOwnerToken();
     const salt = bytesToHex(randomBytes(32));
+    const title =
+      input.exercise && input.repsTarget
+        ? repsTitle(input.exercise, input.repsTarget, periodName(input.periodSeconds))
+        : input.title;
     const inviteCode = randomBytes(12).toString('base64url');
 
     const row = {
@@ -63,9 +76,11 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       owner_token_hash: owner.hash,
       invite_code: inviteCode,
       owner_name: input.ownerName,
-      title: input.title,
+      title,
+      exercise: input.exercise,
+      reps_target: input.repsTarget,
       salt,
-      goal_hash: hashGoal(input.title, salt),
+      goal_hash: hashGoal(title, salt),
       period_seconds: input.periodSeconds,
       voting_seconds: input.votingSeconds,
       lock_seconds: input.lockSeconds,

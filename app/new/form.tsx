@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { saveOwnerToken, storageWorks } from '@/lib/owner-storage';
 import { api } from '@/lib/promise/client';
 import { periodName, plural, type FailureKind } from '@/lib/promise/terms';
+import type { Exercise } from '@/lib/reps/counter';
+import { EXERCISE_NAMES, EXERCISES, repsTitle } from '@/lib/reps/words';
 
 const DAY = 86_400;
 const RHYTHMS = [
@@ -14,9 +16,19 @@ const RHYTHMS = [
 ];
 const LOCKS = [30, 90, 180, 365];
 
-export function NewPromiseForm({ chatToken }: { chatToken?: string }): React.ReactElement {
+export function NewPromiseForm({
+  chatToken,
+  firstExercise = null,
+  firstReps = 50,
+}: {
+  chatToken?: string;
+  firstExercise?: Exercise | null;
+  firstReps?: number;
+}): React.ReactElement {
   const router = useRouter();
-  const [title, setTitle] = useState('');
+  const [ownTitle, setOwnTitle] = useState('');
+  const [exercise, setExercise] = useState<Exercise | null>(firstExercise);
+  const [reps, setReps] = useState(firstReps);
   const [ownerName, setOwnerName] = useState('');
   const [rhythm, setRhythm] = useState(RHYTHMS[0]);
   const [periods, setPeriods] = useState(4);
@@ -31,6 +43,7 @@ export function NewPromiseForm({ chatToken }: { chatToken?: string }): React.Rea
   const unit = periodName(rhythm.seconds);
   const allowed = Math.min(slips, periods - 1);
   const required = periods - allowed;
+  const title = exercise ? repsTitle(exercise, reps, unit) : ownTitle;
 
   async function submit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -42,7 +55,9 @@ export function NewPromiseForm({ chatToken }: { chatToken?: string }): React.Rea
       const { id, ownerToken } = await api<{ id: string; ownerToken: string }>('/api/promises', {
         method: 'POST',
         body: JSON.stringify({
-          title,
+          title: exercise ? '' : title,
+          exercise,
+          repsTarget: exercise ? reps : null,
           ownerName,
           periodSeconds: rhythm.seconds,
           votingSeconds: rhythm.voting,
@@ -67,19 +82,65 @@ export function NewPromiseForm({ chatToken }: { chatToken?: string }): React.Rea
     <form onSubmit={submit} className="mt-10 grid gap-10 lg:grid-cols-[1fr_20rem]">
       <div className="space-y-10">
         <div>
-          <label className="label" htmlFor="title">
-            I promise to
-          </label>
-          <textarea
-            id="title"
-            className="field text-xl"
-            rows={2}
-            maxLength={140}
-            required
-            placeholder="run three times a week"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+          <fieldset>
+            <legend className="label">What do you promise?</legend>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[null, ...EXERCISE_NAMES].map((option) => (
+                <label key={option ?? 'own'} className="choice">
+                  <input
+                    type="radio"
+                    name="kind"
+                    className="mt-1 accent-ink"
+                    checked={exercise === option}
+                    onChange={() => setExercise(option)}
+                  />
+                  <span>
+                    <b className="block first-letter:uppercase">{option ? EXERCISES[option].many : 'Anything'}</b>
+                    <span className="text-sm text-soft">{option ? 'Your phone counts them' : 'In your own words'}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          {exercise ? (
+            <div className="mt-6">
+              <label className="label" htmlFor="reps">
+                How many {EXERCISES[exercise].many} every {unit}?
+              </label>
+              <input
+                id="reps"
+                type="number"
+                className="field text-xl"
+                min={1}
+                max={10_000}
+                required
+                value={reps || ''}
+                onChange={(e) => setReps(Math.max(0, Math.min(10_000, Math.floor(Number(e.target.value)) || 0)))}
+              />
+              <p className="mt-2 text-sm text-soft">
+                You can split them over as many sets as you like.{' '}
+                <a className="underline" href={`/count?exercise=${exercise}`} target="_blank">
+                  Try the counter first
+                </a>
+              </p>
+            </div>
+          ) : (
+            <div className="mt-6">
+              <label className="label" htmlFor="title">
+                I promise to
+              </label>
+              <textarea
+                id="title"
+                className="field text-xl"
+                rows={2}
+                maxLength={140}
+                required
+                placeholder="run three times a week"
+                value={ownTitle}
+                onChange={(e) => setOwnTitle(e.target.value)}
+              />
+            </div>
+          )}
         </div>
 
         <div>

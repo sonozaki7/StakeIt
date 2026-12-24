@@ -51,6 +51,22 @@ export default function HomePage(): React.ReactElement {
         </ol>
       </section>
 
+      <section className="grid items-center gap-x-12 gap-y-8 pt-20 sm:grid-cols-[auto_1fr]">
+        <p aria-hidden="true" className="text-[9rem] font-extrabold leading-[0.8] tracking-tighter text-flag sm:text-[13rem]">
+          32
+        </p>
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Your phone counts, so you can sweat.</h2>
+          <p className="mt-4 max-w-lg text-lg leading-relaxed">
+            Promise squats or pull-ups, lean your phone against something and start. The camera counts out loud, and half ones
+            do not count. The video stays on your phone unless you choose to show it.
+          </p>
+          <a href="/count" className="btn-quiet mt-6">
+            Try the counter
+          </a>
+        </div>
+      </section>
+
       <section className="pt-20">
         <h2 className="max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl">
           It comes down to what you do.

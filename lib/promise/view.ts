@@ -43,6 +43,8 @@ export async function buildView(row: PromiseRow, isOwner: boolean): Promise<Prom
     id: row.id,
     ownerName: row.owner_name,
     title: row.title,
+    exercise: row.exercise,
+    repsTarget: row.reps_target,
     goalHash: row.goal_hash,
     periodSeconds: row.period_seconds,
     votingSeconds: row.voting_seconds,

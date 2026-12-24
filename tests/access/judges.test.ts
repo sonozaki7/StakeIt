@@ -40,6 +40,8 @@ async function newPromise(): Promise<string> {
     invite_code: 'x',
     owner_name: 'Mina',
     title: 'run',
+    exercise: null,
+    reps_target: null,
     salt: '0x00',
     goal_hash: `0x${id}`,
     period_seconds: 604_800,

@@ -26,11 +26,14 @@ Tell us what an attacker could do, and the steps to repeat it. Only test against
   server asks Omise about the charge and ignores what the webhook says about it. Each webhook refuses all requests until its keys are set.
 - **No accounts:** the browser that makes a promise gets a random token, and needs it to invite, lock and post proof. The
   server stores only a hash.
-- **Links:** anyone with a promise's link can read it, including names, notes and photos. The browser removes hidden photo
+- **Camera:** the phone counts by itself, and pictures only leave it if the owner chooses so. The browser blocks the camera
+  pages from sending anything to other sites. [docs/camera.md](docs/camera.md) has the details.
+- **Links:** anyone with a promise's link can read it, including names, notes, photos and clips. The browser removes hidden photo
   data, such as the location, before sending. Telegram IDs and invite codes are left out.
 
 ## Known gaps
 
+- **A camera count can be faked,** with an old video, another person, or a changed app. It is only evidence for the judges.
 - **A judge's key lives in one browser.** Clearing its data loses the vote, unless they saved their private link. If too
   few judges can vote, the stake goes back to its owner after 30 days.
 - **The owner's token lives in one browser too.** Without it nobody can post more proof, but the stake is safe.

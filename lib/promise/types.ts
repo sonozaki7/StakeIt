@@ -1,4 +1,5 @@
 import type { Address, Hex } from 'viem';
+import type { Exercise } from '@/lib/reps/counter';
 import type { FailureKind } from './terms';
 
 export interface ChainView {
@@ -20,6 +21,9 @@ export interface PromiseView {
   id: string;
   ownerName: string;
   title: string;
+  /** Set when the camera counts for this promise. */
+  exercise: Exercise | null;
+  repsTarget: number | null;
   goalHash: Hex;
   periodSeconds: number;
   votingSeconds: number;
@@ -41,7 +45,14 @@ export interface PromiseView {
     /** True once this vote is recorded by the contract. */
     delivered: boolean;
   }[];
-  evidence: { id: string; period: number; note: string; photoUrl: string | null; createdAt: string }[];
+  evidence: {
+    id: string;
+    period: number;
+    note: string;
+    photoUrl: string | null;
+    set: { reps: number; seconds: number; clipUrl: string | null } | null;
+    createdAt: string;
+  }[];
   chain: ChainView | null;
   owner: { inviteCode: string } | null;
 }

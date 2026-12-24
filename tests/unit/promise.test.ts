@@ -33,6 +33,8 @@ function view(chain: Partial<ChainView> | null, more: Partial<PromiseView> = {})
     id: 'x',
     ownerName: 'Mina',
     title: 'run',
+    exercise: null,
+    repsTarget: null,
     stakeWei: '1',
     commitmentId: chain ? '1' : null,
     lockTx: null,
