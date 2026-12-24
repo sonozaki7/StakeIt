@@ -60,6 +60,13 @@ short clip.
 A camera can be fooled, for example with an old video. So a count is evidence for your friends and never decides about the
 stake. [More about the counter](docs/camera.md), and how well it counts.
 
+### Kept weeks add up
+
+Every kept week takes you 70 metres up: past the Eiffel Tower, later perhaps up Mount Fuji. **My climb** shows your height,
+your streaks, your best sets and your badges. A missed week adds nothing, and it never takes height away.
+
+It is only a game. No prize, no ranking, and nothing in it touches a stake.
+
 ### What keeps it honest
 
 - **Nobody can take the stake out early.** Not you, not your friends, and not whoever runs the website. The contract has
