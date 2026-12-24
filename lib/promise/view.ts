@@ -45,6 +45,7 @@ export async function buildView(row: PromiseRow, isOwner: boolean): Promise<Prom
     title: row.title,
     exercise: row.exercise,
     repsTarget: row.reps_target,
+    github: row.github_name && row.github_days ? { name: row.github_name, days: row.github_days } : null,
     goalHash: row.goal_hash,
     periodSeconds: row.period_seconds,
     votingSeconds: row.voting_seconds,

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { formatEther, type Address, type Hex } from 'viem';
+import { GithubAccount, GithubPeriod, useGithubWork } from '@/components/github';
 import { StakeRow, Stake } from '@/components/stakes';
 import {
   api,
@@ -158,6 +159,8 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
         )}
       </div>
 
+      <GithubAccount promise={promise} />
+
       {(error || loadError) && (
         <p role="alert" className="mt-6 rounded-xl border-2 border-flag bg-white p-4 font-medium text-flag">
           {error || loadError}
@@ -282,6 +285,7 @@ function Periods({
   run: Run;
 }): React.ReactElement | null {
   const { chain } = promise;
+  const work = useGithubWork(promise);
   if (!chain) return null;
 
   const unit = periodName(promise.periodSeconds);
@@ -338,6 +342,7 @@ function Periods({
             </div>
 
             <RepsTotal promise={promise} period={period} judging={!!judge} />
+            <GithubPeriod promise={promise} period={period} work={work} judging={!!judge} />
             {proof.map((item) => (
               <figure key={item.id} className="mt-4">
                 {item.set && promise.exercise && (
@@ -368,7 +373,7 @@ function Periods({
                 )}
               </figure>
             ))}
-            {proof.length === 0 && (
+            {proof.length === 0 && !promise.github && (
               <p className="mt-3 text-soft">
                 {over ? `${promise.ownerName} did not show anything for this ${unit}.` : 'Nothing to show yet.'}
               </p>
@@ -481,7 +486,7 @@ function ProofForm({ promise, busy, run }: { promise: PromiseView; busy: string;
         </div>
       )}
       <label className="label" htmlFor="note">
-        {promise.exercise ? 'Or add something yourself' : 'Show your friends what you did'}
+        {promise.exercise || promise.github ? 'Or add something yourself' : 'Show your friends what you did'}
       </label>
       <textarea id="note" className="field" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

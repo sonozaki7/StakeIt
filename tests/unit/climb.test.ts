@@ -13,7 +13,7 @@ function past(results: Result[], more: Partial<PromiseView> = {}): PromiseView {
   const periods = more.periods ?? Math.max(1, results.length);
   const end = periods * periodSeconds;
   return {
-    id: 'x', ownerName: 'Mina', title: 'run', exercise: null, repsTarget: null, goalHash: '0x', periodSeconds,
+    id: 'x', ownerName: 'Mina', title: 'run', exercise: null, repsTarget: null, github: null, goalHash: '0x', periodSeconds,
     votingSeconds: 3 * DAY, lockSeconds: 0, periods, requiredKept: 1, failureKind: 'burn', failureAddress: null, stakeWei: '1',
     commitmentId: '1', lockTx: null, friends: JUDGES.map((address) => ({ address, name: 'F' })), votes: [], evidence: [], owner: null,
     chain: {
