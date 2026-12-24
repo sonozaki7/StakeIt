@@ -51,8 +51,9 @@ export function GithubAccount({ promise }: { promise: PromiseView }): React.Reac
       <p className="text-lg">
         <a className="font-semibold underline" href={`https://github.com/${github.name}`} target="_blank" rel="noreferrer">
           {github.name} on GitHub
-        </a>{' '}
-        {shown ? `belongs to ${ownerName}. A gist on that account shows it.` : `has not been shown to belong to ${ownerName} yet.`}
+        </a>
+        {shown === true && ` belongs to ${ownerName}. A gist on that account shows it.`}
+        {shown === false && ` has not been shown to belong to ${ownerName} yet.`}
       </p>
       {owner && shown === false && (
         <p className="mt-2 break-words text-soft">
