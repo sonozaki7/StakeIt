@@ -1,7 +1,7 @@
 // Puts the files of the rep counter in public/pose, so that a phone gets them from
 // our own site and never has to ask anybody else. Runs before "dev" and "build".
 import { createHash } from 'node:crypto';
-import { cp, mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -36,5 +36,5 @@ if (!existing || !isModel(existing)) {
     process.exit(1);
   }
   await writeFile(`${file}.part`, bytes);
-  await rename(`${file}.part`, file).catch(() => rm(`${file}.part`, { force: true }));
+  await rename(`${file}.part`, file);
 }

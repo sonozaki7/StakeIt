@@ -142,11 +142,32 @@ describe('things that are not a repetition', () => {
     expect(count('pullup', [...clip, ...lowering]).reps).toBe(0);
   });
 
+  it.each([
+    ['hanging from one hand, with the other out of sight', [14, 16]],
+    ['a pull-up with the mouth out of sight', [9, 10]],
+  ])('%s', (_, hidden) => {
+    const clip = load('pullup-static').map(({ time, pose: seen }) => ({
+      time,
+      pose: seen && seen.map((joint, i) => (hidden.includes(i) ? { ...joint, visibility: 0.1 } : joint)),
+    }));
+    expect(count('pullup', clip).reps).toBe(0);
+  });
+
   it('a break in the middle, when nobody can be seen', () => {
     const clip = load('squat-back');
     // Hidden from just after the lowest point until standing again.
     const hidden = clip.map((frame, i) => (i > 22 && i < 34 ? { ...frame, pose: null } : frame));
     expect(count('squat', hidden).reps).toBe(1);
+  });
+});
+
+describe('the library that finds the joints', () => {
+  const library = path.join(__dirname, '../../node_modules/@mediapipe/tasks-vision');
+
+  it('is the last version that reports nothing to Google', () => {
+    const wanted = JSON.parse(readFileSync(path.join(__dirname, '../../package.json'), 'utf8')) as { dependencies: Record<string, string> };
+    expect(wanted.dependencies['@mediapipe/tasks-vision']).toBe('0.10.35');
+    expect(readFileSync(path.join(library, 'vision_bundle.mjs'), 'utf8')).not.toContain('odml.pa.googleapis.com');
   });
 });
 

@@ -44,6 +44,39 @@ test('counts real squats, and nothing leaves the site', async ({ page, baseURL }
   expect(blocked).toBe(true);
 });
 
+test('one set makes one recording, also on a phone that is slow to save it', async ({ page }) => {
+  await page.addInitScript(() => {
+    const Real = window.MediaRecorder;
+    const made = { count: 0 };
+    Object.assign(window, { made });
+    window.MediaRecorder = class extends Real {
+      constructor(...given: ConstructorParameters<typeof MediaRecorder>) {
+        super(...given);
+        made.count += 1;
+      }
+      stop(): void {
+        setTimeout(() => super.stop(), 1500);
+      }
+    };
+  });
+  await page.goto('/count');
+  await countSquats(page, 1);
+  expect(await page.evaluate(() => (window as unknown as { made: { count: number } }).made.count)).toBe(1);
+});
+
+test('a phone call that takes the camera away does not lose the set', async ({ page }) => {
+  await page.goto('/count');
+  await page.getByRole('button', { name: 'Turn on the camera' }).click();
+  await page.getByRole('button', { name: 'Start in 3 seconds' }).click();
+  await expect.poll(async () => Number(await page.getByTestId('reps').textContent()), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+  await page.locator('video').first().evaluate((video: HTMLVideoElement) => {
+    const [track] = (video.srcObject as MediaStream).getVideoTracks();
+    track.stop();
+    track.dispatchEvent(new Event('ended'));
+  });
+  await expect(page.getByRole('heading', { name: /^\d+ squats?$/ })).toBeVisible();
+});
+
 test('a counted set reaches the judges, with only what the owner chose to show', async ({ page, browser }) => {
   await page.goto('/new');
   await page.getByRole('radio', { name: /^squats/i }).check();

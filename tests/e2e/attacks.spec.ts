@@ -315,6 +315,7 @@ test('a counted set has to be possible, and only fits a promise about an exercis
   expect(await send(squats, { reps: '5000', seconds: '3600' })).toBe(400);
   expect(await send(squats, { reps: 'many', seconds: '20' })).toBe(400);
   expect(await send(squats, { note: 'look', clip })).toBe(400);
+  expect(await send(squats, { reps: '10', seconds: '30', clip: 'not a file' })).toBe(400);
   expect(await send(squats, { reps: '10', seconds: '30', clip: { ...clip, buffer: Buffer.from('<script>alert(1)</script>') } })).toBe(415);
   expect(await send(squats, { reps: '10', seconds: '30', clip: { ...clip, buffer: Buffer.alloc(4 * 1024 * 1024 + 1, 0x1a) } })).toBe(413);
   expect((await look(request, squats)).evidence).toEqual([]);

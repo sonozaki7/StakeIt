@@ -2,8 +2,9 @@
  * Counts squats and pull-ups from body joints, one picture at a time. No camera
  * and no browser in here, so it can be tested with recorded movements.
  *
- * It looks at heights only, not at joint angles. Angles change with where the
- * phone stands. "The hips came down to the knees" does not.
+ * It compares heights rather than joint angles, which change with where the
+ * phone stands. "The hips came down to the knees" does not. Only straight arms
+ * are recognised by their angle.
  */
 export type Exercise = 'squat' | 'pullup';
 
@@ -46,6 +47,9 @@ export const JOINT = {
   knee: [25, 26],
   ankle: [27, 28],
 } as const;
+
+/** The most repetitions one set can have. The server refuses more. */
+export const MAX_SET_REPS = 1000;
 
 const VISIBLE = 0.5;
 const SMOOTHING_MS = 70;
@@ -263,10 +267,11 @@ export class RepCounter {
 
     if (this.phase === 'find') {
       if (this.hint === 'not-visible') this.hint = 'hang';
-      const handsUp = JOINT.wrist.every((i) => pose[i].visibility < VISIBLE || pose[i].y < pose[JOINT.nose].y);
-      const hanging = wrist.seen && handsUp && elbowAngle(pose) > PULLUP.straightElbow;
-      if (!this.settled(hanging, shoulder.y, shoulder.y - wrist.y, time)) return;
-      this.rest = { length: shoulder.y - wrist.y, thigh: 0, shoulderY: shoulder.y, x: wrist.x, y: wrist.y };
+      const length = shoulder.y - wrist.y;
+      const handsUp = JOINT.wrist.every((i) => pose[i].visibility >= VISIBLE && pose[i].y < pose[JOINT.nose].y);
+      const hanging = handsUp && length > 0 && elbowAngle(pose) > PULLUP.straightElbow;
+      if (!this.settled(hanging, shoulder.y, length, time)) return;
+      this.rest = { length, thigh: 0, shoulderY: shoulder.y, x: wrist.x, y: wrist.y };
       this.phase = 'ready';
       this.hint = 'ready';
       return;
@@ -296,7 +301,7 @@ export class RepCounter {
     }
 
     if (this.phase === 'moving') {
-      if (this.rest.y - mouth.y > PULLUP.mouthOverWrists * this.rest.length && time - this.startedAt >= PULLUP.minMs) {
+      if (mouth.seen && this.rest.y - mouth.y > PULLUP.mouthOverWrists * this.rest.length && time - this.startedAt >= PULLUP.minMs) {
         this.count();
         this.phase = 'returning';
       } else if (height > PULLUP.hanging) {

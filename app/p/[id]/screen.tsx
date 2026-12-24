@@ -465,7 +465,7 @@ function ProofForm({ promise, busy, run }: { promise: PromiseView; busy: string;
           <a className="btn-main w-full text-lg sm:w-auto" href={`/p/${promise.id}/count`}>
             Count my {EXERCISES[promise.exercise].many}
           </a>
-          <p className="mt-3 text-sm">Your phone watches and counts out loud. The video stays on your phone.</p>
+          <p className="mt-3 text-sm">Your phone watches and counts out loud. The video stays on your phone unless you choose to show it.</p>
         </div>
       )}
       <label className="label" htmlFor="note">

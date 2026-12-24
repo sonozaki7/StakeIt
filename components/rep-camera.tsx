@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { loadPoseFinder, onEachPicture, openCamera, type Facing } from '@/lib/reps/camera';
-import { isHandRaised, RepCounter, type Exercise, type Hint, type Pose } from '@/lib/reps/counter';
+import { isHandRaised, MAX_SET_REPS, RepCounter, type Exercise, type Hint, type Pose } from '@/lib/reps/counter';
 import { SetRecorder, type Recording } from '@/lib/reps/recording';
 import { EXERCISES, HINTS, repsText, secondsText } from '@/lib/reps/words';
 
@@ -26,11 +26,15 @@ export interface FinishedSet {
 
 function say(text: string, enabled: boolean): void {
   if (!enabled || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const speech = new SpeechSynthesisUtterance(text);
-  speech.lang = 'en';
-  speech.rate = 1.15;
-  window.speechSynthesis.speak(speech);
+  try {
+    window.speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = 'en';
+    speech.rate = 1.15;
+    window.speechSynthesis.speak(speech);
+  } catch (cause) {
+    console.error('Voice:', cause); // Counting also works in silence.
+  }
 }
 
 function drawJoints(canvas: HTMLCanvasElement, video: HTMLVideoElement, pose: Pose | null): void {
@@ -117,7 +121,6 @@ export function RepCamera({
       const end = (): void => {
         ended = true;
         cleanUps.splice(0).forEach((cleanUp) => cleanUp());
-        if (video.current) video.current.srcObject = null;
       };
       stop.current = end;
 
@@ -130,6 +133,9 @@ export function RepCamera({
         const view = video.current;
         if (ended || !view) return end();
         view.srcObject = stream;
+        cleanUps.push(() => {
+          if (view.srcObject === stream) view.srcObject = null;
+        });
         await view.play();
         if (ended) return end();
         // Keeps the screen on during the set. Not every browser can.
@@ -141,6 +147,7 @@ export function RepCamera({
         let recorder: SetRecorder | null = null;
         let handSince = 0;
         let goAt = 0;
+        let secondsSaid = 0;
         let firstAt = 0;
         let lastRepAt = 0;
         let count = 0;
@@ -161,9 +168,11 @@ export function RepCamera({
           recorder = null;
           counter = null;
           if (!current) return;
-          const recording = await current.finish();
-          const seconds = Math.max(1, Math.round((lastRepAt - firstAt) / 1000));
+          const saved = current.finish();
+          // Stop the camera before waiting, or the next picture would start a new set.
           end();
+          const recording = await saved;
+          const seconds = Math.max(1, Math.round((lastRepAt - firstAt) / 1000));
           if (count === 0) {
             setStage('intro');
             setError(`I did not see a full ${words.one}. Check where the phone stands and try again.`);
@@ -189,10 +198,9 @@ export function RepCamera({
           if (!counter && !recorder) {
             const seconds = Math.ceil((goAt - now) / 1000);
             if (seconds > 0) {
-              setLeft((before) => {
-                if (before !== seconds) say(String(seconds), soundOn.current);
-                return seconds;
-              });
+              if (seconds !== secondsSaid) say(String(seconds), soundOn.current);
+              secondsSaid = seconds;
+              setLeft(seconds);
               return;
             }
             counter = new RepCounter(exercise);
@@ -227,8 +235,18 @@ export function RepCamera({
             }
           }
           lastHint = reading.hint;
-          if ((count > 0 && now - lastRepAt > PAUSE_ENDS_SET_MS) || now - goAt > LONGEST_SET_MS) void finish();
+          const over = (count > 0 && now - lastRepAt > PAUSE_ENDS_SET_MS) || now - goAt > LONGEST_SET_MS;
+          if (over || count >= MAX_SET_REPS) void finish();
         };
+
+        // Another app or a phone call can take the camera away. Keep what was counted so far.
+        stream.getVideoTracks()[0].addEventListener('ended', () => {
+          if (ended) return;
+          if (recorder) return void finish();
+          end();
+          setStage('intro');
+          setError('The camera was turned off. Please try again.');
+        });
 
         cleanUps.push(
           onEachPicture(view, (now) => {
@@ -246,6 +264,7 @@ export function RepCamera({
         setStage('waiting');
       } catch (cause) {
         end();
+        if (stop.current !== end) return; // A newer try has taken over.
         setStage('intro');
         setError((cause as Error).message);
       }
@@ -298,7 +317,7 @@ export function RepCamera({
             {stage === 'loading' ? 'Getting ready…' : 'Turn on the camera'}
           </button>
           <p className="mt-6 border-t-2 border-ink pt-4">
-            <b>The video stays on this phone.</b> The counting happens here, without sound and without a server. After the set
+            <b>The video stays on this phone.</b> The counting happens here, without the microphone and without a server. After the set
             you decide what your friends get to see.
           </p>
           <p className="mt-2 text-sm text-soft">The first time, this loads about 10 MB.</p>

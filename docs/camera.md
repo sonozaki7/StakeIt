@@ -32,15 +32,15 @@ Two things keep the rest from leaking:
 
 - The model and the library are served by your own StakeIt site. Versions 1.0 and up of the library report usage to
   Google, so we use 0.10.35, the last one that does not. **Please don't update it without checking this.**
-- The browser blocks requests from the camera pages to any other site (see `next.config.mjs`). A test checks both.
+- The browser blocks requests from the camera pages to any other site (see `next.config.mjs`). Tests check both.
 
 ## What counts
 
-The counter compares heights, not joint angles, because angles look different from every side.
+The counter compares heights rather than joint angles, because angles look different from every side.
 
 - **Squat:** from standing, the hips come down almost to the height of the knees, and up again. Your shoulders have to
   come down too, and your feet have to stay where they are.
-- **Pull-up:** from a hang with straight arms and both hands on the bar, until the mouth is above the wrists. The next one
+- **Pull-up:** from a hang with straight arms and both hands on the bar and in the picture, until the mouth is above the wrists. The next one
   only counts after your arms are straight again. The hands have to stay where they are, so lowering your arms while
   standing does not count.
 

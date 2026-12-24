@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { detectClip, MAX_CLIP_BYTES } from '@/lib/clip';
 import { detectImage, MAX_PHOTO_BYTES } from '@/lib/image';
+import { MAX_SET_REPS } from '@/lib/reps/counter';
 import { ApiError, handle, loadPromise, requireOwner } from '@/lib/promise/api';
 import { readCommitment } from '@/lib/promise/chain';
 import { addEvidence } from '@/lib/promise/store';
@@ -15,7 +16,7 @@ const FASTEST_REP_SECONDS = 0.6;
 const schema = z
   .object({
     note: z.string().trim().max(1000, 'Notes can be up to 1,000 characters').default(''),
-    reps: z.coerce.number().int().min(1).max(1000).optional(),
+    reps: z.coerce.number().int().min(1).max(MAX_SET_REPS, `One set can have up to ${MAX_SET_REPS} repetitions`).optional(),
     seconds: z.coerce.number().int().min(1).max(3600).optional(),
   })
   .refine((set) => (set.reps === undefined) === (set.seconds === undefined), 'Send the count and the time together')
@@ -27,7 +28,9 @@ async function readFile<Kind>(
   detect: (bytes: Buffer) => Kind | null,
   errors: { size: string; kind: string }
 ): Promise<{ bytes: Buffer; kind: Kind } | null> {
-  if (!(value instanceof Blob) || value.size === 0) return null;
+  if (value === null) return null;
+  if (!(value instanceof Blob)) throw new ApiError('Send photos and clips as files', 400);
+  if (value.size === 0) return null;
   if (value.size > maxBytes) throw new ApiError(errors.size, 413);
   const bytes = Buffer.from(await value.arrayBuffer());
   const kind = detect(bytes);

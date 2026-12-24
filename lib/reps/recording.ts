@@ -88,6 +88,8 @@ export class SetRecorder {
 
   counted(reps: number): void {
     this.reps = reps;
+    // A pull-up can count just before the highest point.
+    if (!this.pending) this.turningPoint();
     if (!this.pending) return;
     stamp(this.pending, String(reps));
     this.turning.push({ reps, canvas: this.pending });
