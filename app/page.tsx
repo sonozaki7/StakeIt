@@ -64,6 +64,9 @@ export default function HomePage(): React.ReactElement {
           <a href="/count" className="btn-quiet mt-6">
             Try the counter
           </a>
+          <p className="mt-6 max-w-lg leading-relaxed">
+            Promising to code? Your friends see your public work straight from GitHub.
+          </p>
         </div>
       </section>
 

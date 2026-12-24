@@ -2,6 +2,7 @@ import { randomBytes } from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { bytesToHex, formatEther, parseEther } from 'viem';
 import { z } from 'zod';
+import { daysIn, GITHUB_NAME, githubTitle } from '@/lib/github';
 import { addressSchema, ApiError, handle, nameSchema, readJson } from '@/lib/promise/api';
 import { readMaxStake } from '@/lib/promise/chain';
 import { getContractAddress } from '@/lib/promise/config';
@@ -18,10 +19,17 @@ const DAY = 86_400;
 const schema = z
   .object({
     ownerName: nameSchema,
-    // For an exercise the server writes the title, so that it always says what the camera counts.
+    // For an exercise or GitHub the server writes the title, so that it always says what is counted.
     title: z.string().trim().max(140).default(''),
     exercise: z.enum(['squat', 'pullup']).nullable().default(null),
     repsTarget: z.number().int().min(1).max(10_000).nullable().default(null),
+    github: z
+      .object({
+        name: z.string().trim().regex(GITHUB_NAME, 'This is not a GitHub name'),
+        days: z.number().int().min(1).max(31),
+      })
+      .nullable()
+      .default(null),
     periodSeconds: z.number().int().min(60).max(31 * DAY),
     votingSeconds: z.number().int().min(60).max(30 * DAY),
     periods: z.number().int().min(1).max(52),
@@ -32,10 +40,15 @@ const schema = z
     stakeEth: z.string().regex(/^\d{1,3}(\.\d{1,18})?$/, 'Enter an amount such as 0.001'),
     chatToken: z.string().max(200).optional(),
   })
-  .refine((p) => p.exercise !== null || p.title !== '', { path: ['title'], message: 'Write down your promise' })
+  .refine((p) => p.exercise !== null || p.github !== null || p.title !== '', { path: ['title'], message: 'Write down your promise' })
   .refine((p) => (p.exercise === null) === (p.repsTarget === null), {
     path: ['repsTarget'],
     message: 'Say how many you will do',
+  })
+  .refine((p) => p.exercise === null || p.github === null, { path: ['github'], message: 'Choose one kind of promise' })
+  .refine((p) => p.github === null || p.github.days <= daysIn(p.periodSeconds), {
+    path: ['github'],
+    message: 'There are not that many days',
   })
   .refine((p) => p.requiredKept <= p.periods, { path: ['requiredKept'], message: 'Cannot be more than the total' })
   .refine((p) => (p.failureKind === 'address') === (p.failureAddress !== null), {
@@ -65,10 +78,9 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     const id = crypto.randomUUID();
     const owner = createOwnerToken();
     const salt = bytesToHex(randomBytes(32));
-    const title =
-      input.exercise && input.repsTarget
-        ? repsTitle(input.exercise, input.repsTarget, periodName(input.periodSeconds))
-        : input.title;
+    let { title } = input;
+    if (input.exercise && input.repsTarget) title = repsTitle(input.exercise, input.repsTarget, periodName(input.periodSeconds));
+    if (input.github) title = githubTitle(input.github, input.periodSeconds);
     const inviteCode = randomBytes(12).toString('base64url');
 
     const row = {
@@ -79,6 +91,8 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       title,
       exercise: input.exercise,
       reps_target: input.repsTarget,
+      github_name: input.github?.name ?? null,
+      github_days: input.github?.days ?? null,
       salt,
       goal_hash: hashGoal(title, salt),
       period_seconds: input.periodSeconds,

@@ -1,4 +1,5 @@
 import type { Address, Hex } from 'viem';
+import type { GithubGoal } from '@/lib/github';
 import type { Exercise } from '@/lib/reps/counter';
 import type { FailureKind } from './terms';
 
@@ -24,6 +25,8 @@ export interface PromiseView {
   /** Set when the camera counts for this promise. */
   exercise: Exercise | null;
   repsTarget: number | null;
+  /** Set when the promise is about public work on GitHub. */
+  github: GithubGoal | null;
   goalHash: Hex;
   periodSeconds: number;
   votingSeconds: number;

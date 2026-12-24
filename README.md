@@ -60,6 +60,13 @@ short clip.
 A camera can be fooled, for example with an old video. So a count is evidence for your friends and never decides about the
 stake. [More about the counter](docs/camera.md), and how well it counts.
 
+### GitHub can vouch for your code
+
+Promise to push code on some days of every week. Every friend's browser asks GitHub directly which days had public work. Our
+server has no part in it, and it needs no key and no login.
+
+Friends still decide, because a push can be empty. [More about proof](docs/proof.md), and which kinds come next.
+
 ### Kept weeks add up
 
 Every kept week takes you 70 metres up: past the Eiffel Tower, later perhaps up Mount Fuji. **My climb** shows your height,
@@ -87,6 +94,7 @@ example, the contract cannot tell whether a friend is honest.
 | Contract | Works on a local chain. Unit, fuzz and invariant tests. **Not audited** |
 | Web app | Works from start to finish, tested in real browsers against the local chain |
 | Rep counter | Squats and pull-ups, tested with real videos in desktop browsers. Not tried by people on many phones yet |
+| Work on GitHub | Pushes, branches and pull requests in public repositories. Tested with a stand-in for GitHub, and the reading part by hand with the real one |
 | Telegram bot | `/promise`, invitations, and a question to the group after every week. Tested without real Telegram |
 | Public test network (Base Sepolia) | Supported, but there is no public deployment yet |
 | Real money | Not supported, on purpose |
@@ -104,6 +112,7 @@ app/            pages and API routes
 contracts/      the stake contract and its tests
 lib/promise/    reading the chain, votes, the worker, the bot
 lib/reps/       the rep counter
+lib/github.ts   public work on GitHub
 supabase/       tables, access rules, and tests that run inside the database
 tests/unit/     fast tests
 tests/access/   attacks the database with the public key

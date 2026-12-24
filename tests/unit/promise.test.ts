@@ -35,6 +35,7 @@ function view(chain: Partial<ChainView> | null, more: Partial<PromiseView> = {})
     title: 'run',
     exercise: null,
     repsTarget: null,
+    github: null,
     stakeWei: '1',
     commitmentId: chain ? '1' : null,
     lockTx: null,

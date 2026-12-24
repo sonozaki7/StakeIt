@@ -2,6 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { daysIn, findAccount, githubTitle } from '@/lib/github';
 import { saveOwnerToken, storageWorks } from '@/lib/owner-storage';
 import { api } from '@/lib/promise/client';
 import { periodName, plural, type FailureKind } from '@/lib/promise/terms';
@@ -16,6 +17,13 @@ const RHYTHMS = [
 ];
 const LOCKS = [30, 90, 180, 365];
 
+type Kind = 'own' | 'github' | Exercise;
+const KINDS: { kind: Kind; name: string; hint: string }[] = [
+  { kind: 'own', name: 'Anything', hint: 'In your own words' },
+  ...EXERCISE_NAMES.map((kind) => ({ kind, name: EXERCISES[kind].many, hint: 'Your phone counts them' })),
+  { kind: 'github', name: 'Code', hint: 'GitHub shows your public work' },
+];
+
 export function NewPromiseForm({
   chatToken,
   firstExercise = null,
@@ -27,7 +35,9 @@ export function NewPromiseForm({
 }): React.ReactElement {
   const router = useRouter();
   const [ownTitle, setOwnTitle] = useState('');
-  const [exercise, setExercise] = useState<Exercise | null>(firstExercise);
+  const [kind, setKind] = useState<Kind>(firstExercise ?? 'own');
+  const [account, setAccount] = useState('');
+  const [days, setDays] = useState(4);
   const [reps, setReps] = useState(firstReps);
   const [ownerName, setOwnerName] = useState('');
   const [rhythm, setRhythm] = useState(RHYTHMS[0]);
@@ -43,7 +53,10 @@ export function NewPromiseForm({
   const unit = periodName(rhythm.seconds);
   const allowed = Math.min(slips, periods - 1);
   const required = periods - allowed;
-  const title = exercise ? repsTitle(exercise, reps, unit) : ownTitle;
+  const exercise = kind === 'own' || kind === 'github' ? null : kind;
+  const mostDays = daysIn(rhythm.seconds);
+  const github = kind === 'github' ? { name: account.trim() || '…', days: Math.min(days, mostDays) } : null;
+  const title = exercise ? repsTitle(exercise, reps, unit) : github ? githubTitle(github, rhythm.seconds) : ownTitle;
 
   async function submit(event: React.FormEvent): Promise<void> {
     event.preventDefault();
@@ -52,12 +65,14 @@ export function NewPromiseForm({
     try {
       // Only this browser will know that the promise is yours, so check that it can remember.
       if (!storageWorks()) throw new Error('This browser does not keep data. Leave private browsing, or allow storage for this site.');
+      const found = github && { ...github, name: await findAccount(github.name) };
       const { id, ownerToken } = await api<{ id: string; ownerToken: string }>('/api/promises', {
         method: 'POST',
         body: JSON.stringify({
-          title: exercise ? '' : title,
+          title: kind === 'own' ? title : '',
           exercise,
           repsTarget: exercise ? reps : null,
+          github: found,
           ownerName,
           periodSeconds: rhythm.seconds,
           votingSeconds: rhythm.voting,
@@ -84,25 +99,65 @@ export function NewPromiseForm({
         <div>
           <fieldset>
             <legend className="label">What do you promise?</legend>
-            <div className="grid gap-3 sm:grid-cols-3">
-              {[null, ...EXERCISE_NAMES].map((option) => (
-                <label key={option ?? 'own'} className="choice">
+            <div className="grid gap-3 sm:grid-cols-2">
+              {KINDS.map((option) => (
+                <label key={option.kind} className="choice">
                   <input
                     type="radio"
                     name="kind"
                     className="mt-1 accent-ink"
-                    checked={exercise === option}
-                    onChange={() => setExercise(option)}
+                    checked={kind === option.kind}
+                    onChange={() => setKind(option.kind)}
                   />
                   <span>
-                    <b className="block first-letter:uppercase">{option ? EXERCISES[option].many : 'Anything'}</b>
-                    <span className="text-sm text-soft">{option ? 'Your phone counts them' : 'In your own words'}</span>
+                    <b className="block first-letter:uppercase">{option.name}</b>
+                    <span className="text-sm text-soft">{option.hint}</span>
                   </span>
                 </label>
               ))}
             </div>
           </fieldset>
-          {exercise ? (
+          {kind === 'github' && (
+            <div className="mt-6 grid gap-6 sm:grid-cols-2">
+              <div>
+                <label className="label" htmlFor="account">
+                  My name on GitHub
+                </label>
+                <input
+                  id="account"
+                  className="field"
+                  maxLength={39}
+                  required
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  value={account}
+                  onChange={(e) => setAccount(e.target.value)}
+                />
+              </div>
+              {mostDays > 1 && (
+                <div>
+                  <label className="label" htmlFor="days">
+                    On how many days every {unit}?
+                  </label>
+                  <input
+                    id="days"
+                    type="number"
+                    className="field"
+                    min={1}
+                    max={mostDays}
+                    required
+                    value={Math.min(days, mostDays)}
+                    onChange={(e) => setDays(Math.max(1, Math.min(mostDays, Math.floor(Number(e.target.value)) || 1)))}
+                  />
+                </div>
+              )}
+              <p className="text-sm text-soft sm:col-span-2">
+                Pushes, new branches and new pull requests in public repositories count. Work in private ones does not show up.
+              </p>
+            </div>
+          )}
+          {exercise && (
             <div className="mt-6">
               <label className="label" htmlFor="reps">
                 How many {EXERCISES[exercise].many} every {unit}?
@@ -124,7 +179,8 @@ export function NewPromiseForm({
                 </a>
               </p>
             </div>
-          ) : (
+          )}
+          {kind === 'own' && (
             <div className="mt-6">
               <label className="label" htmlFor="title">
                 I promise to

@@ -15,6 +15,8 @@ export interface PromiseRow {
   title: string;
   exercise: Exercise | null;
   reps_target: number | null;
+  github_name: string | null;
+  github_days: number | null;
   salt: Hex;
   goal_hash: Hex;
   period_seconds: number;
