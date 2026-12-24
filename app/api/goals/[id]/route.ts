@@ -5,10 +5,10 @@ import { getGoalWithDetails } from '@/lib/supabase';
 
 export async function GET(
   _request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const id = z.string().uuid().safeParse(params.id);
+    const id = z.string().uuid().safeParse((await params).id);
     const goal = id.success ? await getGoalWithDetails(id.data) : null;
     if (!goal) {
       return NextResponse.json({ success: false, error: 'Goal not found' }, { status: 404 });

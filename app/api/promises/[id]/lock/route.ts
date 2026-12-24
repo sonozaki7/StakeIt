@@ -15,9 +15,9 @@ const judgeMissing = (): ApiError =>
   new ApiError('A judge of that stake is not on this page. Ask them to open the invite link again, in the same browser.', 400);
 
 /** Links a promise to its stake, after checking the chain. The caller's word is not enough. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   return handle(async () => {
-    const row = await loadPromise(params.id);
+    const row = await loadPromise((await params).id);
     requireOwner(request, row);
     if (row.locked_at) return {};
     const { tx } = await readJson(request, schema);

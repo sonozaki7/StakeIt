@@ -72,9 +72,7 @@ const APP_CATALOG: AppDef[] = [
 ];
 
 const PENALTY_OPTIONS = [
-  { value: 'forfeited', label: 'Donate to StakeIt', emoji: '🔥', desc: 'Money goes to StakeIt permanently. Gone.' },
   { value: 'delayed_refund', label: 'Freeze & Restake', emoji: '🧊', desc: 'Money frozen for 1–12 months, then auto-staked on your next goal.' },
-  { value: 'split_to_group', label: 'Split to Group', emoji: '👥', desc: 'Stake split among your group members.' },
   { value: 'charity_donation', label: 'Charity Donation', emoji: '💝', desc: 'Stake donated to a charity of your choice.' },
 ];
 
@@ -108,7 +106,7 @@ export default function NewGoalPage(): React.ReactElement {
   const [durationWeeks, setDurationWeeks] = useState(4);
   const [durationLabel, setDurationLabel] = useState('4 weeks');
   const [customDuration, setCustomDuration] = useState('');
-  const [penaltyType, setPenaltyType] = useState('forfeited');
+  const [penaltyType, setPenaltyType] = useState('delayed_refund');
   const [charityChoice, setCharityChoice] = useState('');
   const [freezeMonths, setFreezeMonths] = useState(3);
   const [stakeAmount, setStakeAmount] = useState<number | null>(null);
@@ -513,10 +511,8 @@ export default function NewGoalPage(): React.ReactElement {
                     setPenaltyType(option.value);
                     if (option.value === 'charity_donation') {
                       setStep('charity');
-                    } else if (option.value === 'delayed_refund') {
-                      setStep('freeze');
                     } else {
-                      setStep('amount');
+                      setStep('freeze');
                     }
                   }}
                   className={`w-full flex items-start gap-3 p-4 rounded-lg border transition-colors text-left ${
@@ -658,8 +654,7 @@ export default function NewGoalPage(): React.ReactElement {
               <button
                 onClick={() => {
                   if (penaltyType === 'charity_donation') setStep('charity');
-                  else if (penaltyType === 'delayed_refund') setStep('freeze');
-                  else setStep('penalty');
+                  else setStep('freeze');
                 }}
                 className="text-sm text-gray-500 dark:text-gray-400 hover:text-indigo-600 dark:hover:text-indigo-400"
               >

@@ -3,17 +3,18 @@ import { JoinForm } from './form';
 
 export const metadata = { referrer: 'no-referrer' as const, robots: 'noindex' };
 
-export default function JoinPage({
+export default async function JoinPage({
   params,
   searchParams,
 }: {
-  params: { id: string };
-  searchParams: { code?: string | string[] };
-}): React.ReactElement {
-  const code = typeof searchParams.code === 'string' ? searchParams.code : '';
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ code?: string | string[] }>;
+}): Promise<React.ReactElement> {
+  const { id } = await params;
+  const { code } = await searchParams;
   return (
     <Shell>
-      <JoinForm id={params.id} code={code} />
+      <JoinForm id={id} code={typeof code === 'string' ? code : ''} />
     </Shell>
   );
 }

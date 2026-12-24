@@ -26,9 +26,9 @@ const schema = z.object({
  * left to wait, this does it at once and says whether it worked. The same vote can
  * be sent again.
  */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   return handle(async () => {
-    const row = await loadPromise(params.id);
+    const row = await loadPromise((await params).id);
     if (row.commitment_id === null) throw new ApiError('The stake is not locked yet', 409);
     const vote = await readJson(request, schema);
 

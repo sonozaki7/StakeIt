@@ -115,9 +115,7 @@ export default function GoalDetailPage(): React.ReactElement {
   };
 
   const penaltyLabels: Record<string, string> = {
-    forfeited: '🔥 Donate to StakeIt',
     delayed_refund: '🧊 Freeze & Restake',
-    split_to_group: '👥 Split to Group',
     charity_donation: '💝 Charity Donation',
   };
 

@@ -5,7 +5,7 @@
 export type GoalStatus = 'pending_payment' | 'active' | 'completed' | 'failed' | 'refunded';
 export type Platform = 'telegram' | 'whatsapp' | 'web';
 export type PaymentStatus = 'pending' | 'completed' | 'failed' | 'refunded';
-export type PenaltyType = 'delayed_refund' | 'split_to_group' | 'charity_donation' | 'forfeited';
+export type PenaltyType = 'delayed_refund' | 'charity_donation';
 export type FinalVoteStatus = 'not_started' | 'voting' | 'finalized';
 export type VerificationType = 'manual' | 'zktls' | 'hybrid';
 export type ZkVerificationStatus = 'pending' | 'verified' | 'failed' | 'expired';
