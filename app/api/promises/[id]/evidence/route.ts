@@ -8,9 +8,9 @@ import { finishedPeriods } from '@/lib/promise/terms';
 export const dynamic = 'force-dynamic';
 
 /** Form fields: note, photo, or both. They count for the current period. */
-export async function POST(request: NextRequest, { params }: { params: { id: string } }): Promise<NextResponse> {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }): Promise<NextResponse> {
   return handle(async () => {
-    const row = await loadPromise(params.id);
+    const row = await loadPromise((await params).id);
     requireOwner(request, row);
     if (row.commitment_id === null) throw new ApiError('Lock the stake first', 409);
 

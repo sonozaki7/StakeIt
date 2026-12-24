@@ -29,7 +29,7 @@ describe('creating a goal on the web', () => {
   const request = (extra: object = {}): NextRequest =>
     new NextRequest('http://localhost/api/goals', {
       method: 'POST',
-      body: JSON.stringify({ goalName: 'Read', stakeAmountThb: 100, durationWeeks: 4, userName: 'A', ...extra }),
+      body: JSON.stringify({ goalName: 'Read', stakeAmountThb: 100, durationWeeks: 4, userName: 'A', penaltyType: 'charity_donation', ...extra }),
     });
 
   it('ignores a claimed Telegram identity and stores only the token hash', async () => {
@@ -45,6 +45,13 @@ describe('creating a goal on the web', () => {
     expect(saved.groupId).toBeUndefined();
     expect(saved.ownerTokenHash).toBe(hashOwnerToken(body.ownerToken));
     expect(JSON.stringify(body)).not.toContain(saved.ownerTokenHash);
+  });
+
+  it('refuses to let anybody gain from a failure', async () => {
+    for (const penaltyType of ['forfeited', 'split_to_group', undefined]) {
+      expect((await createGoal(request({ penaltyType }))).status).toBe(400);
+    }
+    expect(db.createGoal).not.toHaveBeenCalled();
   });
 
   it('removes the goal when the charge fails', async () => {
@@ -68,7 +75,7 @@ describe('posting progress', () => {
         body: form,
         headers: token ? { authorization: `Bearer ${token}` } : {},
       }),
-      { params: { id } }
+      { params: Promise.resolve({ id }) }
     );
   const form = (notes: string, photo?: Blob): FormData => {
     const data = new FormData();

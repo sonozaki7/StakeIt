@@ -456,9 +456,7 @@ async function handleConvDuration(ctx: CallbackCtx, userId: string, durationCode
 }
 
 const PENALTY_OPTIONS: { code: string; label: string; emoji: string; type: PenaltyType }[] = [
-  { code: 'f', label: 'Donate to StakeIt', emoji: '🔥', type: 'forfeited' },
   { code: 'd', label: 'Freeze & Restake', emoji: '🧊', type: 'delayed_refund' },
-  { code: 's', label: 'Split to Group', emoji: '👥', type: 'split_to_group' },
   { code: 'c', label: 'Charity Donation', emoji: '💝', type: 'charity_donation' },
 ];
 
@@ -472,10 +470,7 @@ const CHARITY_OPTIONS: { code: string; name: string; emoji: string }[] = [
 
 async function showPenaltyButtons(ctx: CallbackCtx, userId: string, state: ConversationState, app: AppDef, metric: MetricDef): Promise<void> {
   const keyboard = new InlineKeyboard()
-    .text('🔥 Donate to StakeIt', `gp_${userId}_f`)
     .text('🧊 Freeze & Restake', `gp_${userId}_d`)
-    .row()
-    .text('👥 Split to Group', `gp_${userId}_s`)
     .text('💝 Charity Donation', `gp_${userId}_c`)
     .row()
     .text('⬅️ Back', `gb_${userId}_duration`)
@@ -721,9 +716,9 @@ async function handleConvStake(ctx: CallbackCtx, userId: string, amountStr: stri
   conversationStore.set(getConvKey(userId, chatId), state);
 }
 
-function getPenaltyLabel(penaltyType?: PenaltyType): string {
+function getPenaltyLabel(penaltyType: PenaltyType = 'delayed_refund'): string {
   const option = PENALTY_OPTIONS.find(o => o.type === penaltyType);
-  return option ? `${option.emoji} ${option.label}` : '🔥 Donate to StakeIt';
+  return option ? `${option.emoji} ${option.label}` : penaltyType;
 }
 
 async function showConfirmation(ctx: CallbackCtx, userId: string, state: ConversationState, app: AppDef, metric: MetricDef): Promise<void> {
@@ -1119,10 +1114,7 @@ async function handleConversationReply(
     state.startedAt = Date.now();
 
     const penaltyKeyboard = new InlineKeyboard()
-      .text('🔥 Donate to StakeIt', `gp_${userId}_f`)
       .text('🧊 Freeze & Restake', `gp_${userId}_d`)
-      .row()
-      .text('👥 Split to Group', `gp_${userId}_s`)
       .text('💝 Charity Donation', `gp_${userId}_c`)
       .row()
       .text('⬅️ Back', `gb_${userId}_duration`)
@@ -1354,7 +1346,7 @@ bot.command('start', async (ctx) => {
     `and your progress is verified automatically or by friends in this group.\n\n` +
     `*How it works:*\n` +
     `1. Use /stakeit to create a goal — pick an app, a metric, a target, and a deadline\n` +
-    `2. Choose what happens if you fail (donate to StakeIt, freeze & restake, split to group, or charity)\n` +
+    `2. Choose what happens if you fail (freeze & restake, or charity)\n` +
     `3. Stake money via PromptPay — the money is locked until your goal is done\n` +
     `4. Each week your group votes on your progress\n` +
     `5. Hit your target? Money comes back. Fail? The penalty kicks in\n\n` +
@@ -1410,9 +1402,7 @@ bot.command('help', async (ctx) => {
     `/goals - All goals in this group from all members\n` +
     `/clear - Delete all your goals in this group\n\n` +
     `*Penalty types:*\n` +
-    `🔥 Donate to StakeIt — money goes to the StakeIt team permanently. Gone.\n` +
     `🧊 Freeze & Restake — StakeIt freezes your money for 1-12 months (you choose), then stakes it on your next goal\n` +
-    `👥 Split to Group — lost stake is divided among your referees\n` +
     `💝 Charity Donation — money donated to charity\n\n` +
     `*Progress tracking:*\n` +
     `• Send a photo in the group to log a progress update\n` +

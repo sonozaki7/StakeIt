@@ -12,7 +12,7 @@ const createGoalSchema = z.object({
   stakeAmountThb: z.number().int().min(20).max(150_000),
   durationWeeks: z.number().int().min(1).max(52),
   userName: z.string().trim().min(1).max(60),
-  penaltyType: z.enum(['delayed_refund', 'split_to_group', 'charity_donation', 'forfeited']).optional(),
+  penaltyType: z.enum(['delayed_refund', 'charity_donation']),
   holdMonths: z.number().int().min(1).max(12).optional(),
 });
 

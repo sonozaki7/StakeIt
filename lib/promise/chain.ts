@@ -19,7 +19,7 @@ import type { ContractTerms } from './terms';
 const transport = () =>
   http(process.env.RPC_URL || PUBLIC_RPC_URL, {
     batch: true,
-    // Next.js 14 caches fetch by default, which would hide new votes and payouts.
+    // Never let Next.js cache these: old answers would hide new votes and payouts.
     fetchOptions: { cache: 'no-store' },
   });
 

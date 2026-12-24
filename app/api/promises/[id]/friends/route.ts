@@ -9,7 +9,7 @@ import { safeEqual } from '@/lib/webhook-auth';
 export const dynamic = 'force-dynamic';
 
 interface Context {
-  params: { id: string };
+  params: Promise<{ id: string }>;
 }
 
 const judgesFixed = (): ApiError => new ApiError('The stake is already locked, so the judges cannot change', 409);
@@ -24,7 +24,7 @@ const joinSchema = z.object({
 /** A friend joins with the invite link. The signature proves they hold the key. */
 export async function POST(request: NextRequest, { params }: Context): Promise<NextResponse> {
   return handle(async () => {
-    const row = await loadPromise(params.id);
+    const row = await loadPromise((await params).id);
     const { inviteCode, name, address, signature } = await readJson(request, joinSchema);
     if (!safeEqual(inviteCode, row.invite_code)) throw new ApiError('This invite link is not valid', 403);
     if (row.locked_at) throw judgesFixed();
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, { params }: Context): Promise<N
 /** The owner can remove a judge until the stake is locked. */
 export async function DELETE(request: NextRequest, { params }: Context): Promise<NextResponse> {
   return handle(async () => {
-    const row = await loadPromise(params.id);
+    const row = await loadPromise((await params).id);
     requireOwner(request, row);
     if (row.locked_at) throw judgesFixed();
     const { address } = await readJson(request, z.object({ address: addressSchema }));

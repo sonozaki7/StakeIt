@@ -75,7 +75,7 @@ not linked from anywhere.
 
 ## How it is built
 
-Next.js 14 (App Router), TypeScript, Solidity with Foundry and OpenZeppelin, viem, Supabase (Postgres and Storage),
+Next.js 15 (App Router), TypeScript, Solidity with Foundry and OpenZeppelin, viem, Supabase (Postgres and Storage),
 grammY, Tailwind CSS and Zod.
 
 ```

@@ -40,4 +40,3 @@ Tell us what an attacker could do, and the steps to repeat it. Only test against
 - There is no rate limiting. Add it at your host before you open an instance to the public.
 - The demo's database listens on your whole network, with the public default keys of the Supabase CLI. Don't put anything
   private in it.
-- Next.js 14 no longer gets security fixes. The image optimizer, where the worst holes are, is switched off.

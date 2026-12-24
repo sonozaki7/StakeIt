@@ -14,10 +14,10 @@ function fail(error: string, status: number): NextResponse {
 /** Form fields: notes, photo, or both. Needs the owner token from goal creation. */
 export async function POST(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ): Promise<NextResponse> {
   try {
-    const id = z.string().uuid().safeParse(params.id);
+    const id = z.string().uuid().safeParse((await params).id);
     const goal = id.success ? await getGoal(id.data) : null;
     if (!goal) return fail('Goal not found', 404);
     if (!isGoalOwner(request.headers, goal.owner_token_hash)) {

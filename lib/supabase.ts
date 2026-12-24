@@ -21,7 +21,7 @@ const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 export const supabase = supabaseUrl && supabaseKey
   ? createClient(supabaseUrl, supabaseKey, {
       auth: { persistSession: false, autoRefreshToken: false },
-      // Next.js 14 caches fetch by default, which would show old votes and payments.
+      // Never let Next.js cache these: old answers would hide new votes and payouts.
       global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store' }) },
     })
   : null;
@@ -52,7 +52,7 @@ export async function createGoal(data: CreateGoalRequest): Promise<Goal> {
         group_id: data.groupId || null,
         group_name: data.groupName || null,
         status: 'pending_payment',
-        penalty_type: data.penaltyType || 'forfeited',
+        penalty_type: data.penaltyType || 'delayed_refund',
         verification_type: data.verificationType || 'manual',
         reclaim_provider_id: data.reclaimProviderId || null,
         reclaim_provider_name: data.reclaimProviderName || null,
