@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import type { ClipKind } from '@/lib/clip';
 import type { ImageKind } from '@/lib/image';
 import type { PaidCharge } from '@/lib/omise';
 import {
@@ -627,7 +628,7 @@ const PHOTO_BUCKET = 'progress-photos';
 const PHOTO_LINK_SECONDS = 60 * 60;
 
 /** Saves a photo in the private bucket and returns its path, not a link. */
-export async function uploadProgressPhoto(goalId: string, photo: Buffer, kind: ImageKind): Promise<string> {
+export async function uploadProgressPhoto(goalId: string, photo: Buffer, kind: ImageKind | ClipKind): Promise<string> {
   const path = `${goalId}/${crypto.randomUUID()}.${kind.extension}`;
   const { error } = await getClient()
     .storage

@@ -1,6 +1,8 @@
 import 'server-only';
 import type { Address, Hex } from 'viem';
+import type { ClipKind } from '@/lib/clip';
 import type { ImageKind } from '@/lib/image';
+import type { Exercise } from '@/lib/reps/counter';
 import { getClient, signPhotos, uploadProgressPhoto } from '@/lib/supabase';
 import { getContractAddress, getChain, MAX_FRIENDS } from './config';
 import type { FailureKind, PromiseTerms } from './terms';
@@ -11,6 +13,8 @@ export interface PromiseRow {
   invite_code: string;
   owner_name: string;
   title: string;
+  exercise: Exercise | null;
+  reps_target: number | null;
   salt: Hex;
   goal_hash: Hex;
   period_seconds: number;
@@ -54,6 +58,9 @@ export interface EvidenceRow {
   period: number;
   note: string;
   photo_path: string | null;
+  reps: number | null;
+  seconds: number | null;
+  clip_path: string | null;
   created_at: string;
 }
 
@@ -228,6 +235,8 @@ export interface Evidence {
   period: number;
   note: string;
   photoUrl: string | null;
+  /** One set, counted by the owner's phone. */
+  set: { reps: number; seconds: number; clipUrl: string | null } | null;
   createdAt: string;
 }
 
@@ -239,26 +248,39 @@ export async function listEvidence(promiseId: string): Promise<Evidence[]> {
     .order('created_at');
   if (error) throw error;
   const rows = data as EvidenceRow[];
-  const links = await signPhotos(rows.flatMap((row) => (row.photo_path ? [row.photo_path] : [])));
+  const links = await signPhotos(rows.flatMap((row) => [row.photo_path, row.clip_path].filter((path) => path !== null)));
   return rows.map((row) => ({
     id: row.id,
     period: row.period,
     note: row.note,
     photoUrl: row.photo_path ? links.get(row.photo_path) ?? null : null,
+    set:
+      row.reps && row.seconds
+        ? { reps: row.reps, seconds: row.seconds, clipUrl: row.clip_path ? links.get(row.clip_path) ?? null : null }
+        : null,
     createdAt: row.created_at,
   }));
 }
 
-export async function addEvidence(
-  promiseId: string,
-  period: number,
-  note: string,
-  photo: { bytes: Buffer; kind: ImageKind } | null
-): Promise<void> {
-  const photoPath = photo ? await uploadProgressPhoto(promiseId, photo.bytes, photo.kind) : null;
-  const { error } = await getClient()
-    .from('promise_evidence')
-    .insert({ promise_id: promiseId, period, note, photo_path: photoPath });
+export interface NewEvidence {
+  note: string;
+  photo: { bytes: Buffer; kind: ImageKind } | null;
+  set: { reps: number; seconds: number; clip: { bytes: Buffer; kind: ClipKind } | null } | null;
+}
+
+export async function addEvidence(promiseId: string, period: number, { note, photo, set }: NewEvidence): Promise<void> {
+  const [photoPath, clipPath] = await Promise.all(
+    [photo, set?.clip].map((file) => (file ? uploadProgressPhoto(promiseId, file.bytes, file.kind) : null))
+  );
+  const { error } = await getClient().from('promise_evidence').insert({
+    promise_id: promiseId,
+    period,
+    note,
+    photo_path: photoPath,
+    reps: set?.reps ?? null,
+    seconds: set?.seconds ?? null,
+    clip_path: clipPath,
+  });
   if (error) throw error;
 }
 

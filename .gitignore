@@ -13,6 +13,9 @@
 /.next/
 /out/
 
+# files of the rep counter, see scripts/pose-files.mjs
+/public/pose/
+
 # production
 /build
 

@@ -13,10 +13,11 @@ import {
   privateVotingLink,
 } from '@/lib/promise/client';
 import { explorerTx, IS_DEMO, MAX_FRIENDS } from '@/lib/promise/config';
-import { failureText, headline, stakeStates, timeLeft } from '@/lib/promise/status';
+import { currentPeriod, failureText, headline, repsIn, stakeStates, timeLeft } from '@/lib/promise/status';
 import { finishedPeriods, periodName, plural, toContractTerms } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
 import { voteTypedData } from '@/lib/promise/votes';
+import { EXERCISES, repsText, secondsText } from '@/lib/reps/words';
 import { connectWallet, deliverVotes, explainError, lockStake, settle } from '@/lib/promise/wallet';
 
 const REFRESH_MS = IS_DEMO ? 1_500 : 12_000;
@@ -281,7 +282,7 @@ function Periods({
   const shown = Math.min(finished + 1, promise.periods);
   const votingOpen = !chain.settled && (chain.now < chain.votingEndsAt || chain.outcome === 'undecided');
   const canAddProof = !!promise.owner && chain.now < chain.votingEndsAt;
-  const proofPeriod = Math.min(finished, promise.periods - 1);
+  const proofPeriod = currentPeriod(promise);
   const judge = judgeKey && judgeAccount(judgeKey);
 
   const vote = (period: number, kept: boolean): Promise<void> =>
@@ -327,8 +328,24 @@ function Periods({
               </h2>
             </div>
 
+            <RepsTotal promise={promise} period={period} judging={!!judge} />
             {proof.map((item) => (
               <figure key={item.id} className="mt-4">
+                {item.set && promise.exercise && (
+                  <p className="text-lg">
+                    <b>{repsText(item.set.reps, promise.exercise)}</b> in {secondsText(item.set.seconds)}
+                  </p>
+                )}
+                {item.set?.clipUrl && (
+                  <video
+                    src={item.set.clipUrl}
+                    controls
+                    playsInline
+                    muted
+                    preload="metadata"
+                    className="mt-2 max-h-96 rounded-xl border-2 border-ink"
+                  />
+                )}
                 {item.photoUrl && (
                   // The link is signed and expires, so the image optimizer cannot cache it.
                   // eslint-disable-next-line @next/next/no-img-element
@@ -393,6 +410,35 @@ function Periods({
   );
 }
 
+/** How far the camera counted, next to what was promised. */
+function RepsTotal({
+  promise,
+  period,
+  judging,
+}: {
+  promise: PromiseView;
+  period: number;
+  judging: boolean;
+}): React.ReactElement | null {
+  const { exercise, repsTarget } = promise;
+  const total = repsIn(promise, period);
+  if (!exercise || !repsTarget || total === 0) return null;
+  return (
+    <div className="mt-4">
+      <p className="text-4xl font-extrabold tracking-tight">
+        {total} <span className="text-xl font-semibold tracking-normal">of {repsText(repsTarget, exercise)}</span>
+      </p>
+      <div className="mt-2 h-3 max-w-md overflow-hidden rounded-full bg-ink/10">
+        <div className="h-full bg-flag" style={{ width: `${Math.min(100, (100 * total) / repsTarget)}%` }} />
+      </div>
+      <p className="mt-2 text-sm text-soft">
+        Counted by the camera on {promise.ownerName}’s phone.
+        {judging && ' A camera can be fooled, for example with an old video or another person. The vote is yours.'}
+      </p>
+    </div>
+  );
+}
+
 function ProofForm({ promise, busy, run }: { promise: PromiseView; busy: string; run: Run }): React.ReactElement {
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<File | null>(null);
@@ -413,8 +459,17 @@ function ProofForm({ promise, busy, run }: { promise: PromiseView; busy: string;
 
   return (
     <form onSubmit={send} className="mt-4 rounded-2xl border-2 border-ink bg-white p-5">
+      {promise.exercise && (
+        <div className="mb-5 border-b-2 border-ink/10 pb-5">
+          {/* A full page load, so that the browser applies the rules for camera pages. */}
+          <a className="btn-main w-full text-lg sm:w-auto" href={`/p/${promise.id}/count`}>
+            Count my {EXERCISES[promise.exercise].many}
+          </a>
+          <p className="mt-3 text-sm">Your phone watches and counts out loud. The video stays on your phone unless you choose to show it.</p>
+        </div>
+      )}
       <label className="label" htmlFor="note">
-        Show your friends what you did
+        {promise.exercise ? 'Or add something yourself' : 'Show your friends what you did'}
       </label>
       <textarea id="note" className="field" rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">

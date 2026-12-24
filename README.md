@@ -51,6 +51,15 @@ clock** on the promise page skips to the end of the week.
 
 <img src="docs/images/vote.png" alt="A judge's phone, asking whether the promise was kept" width="280">
 
+### Your phone can count
+
+Promise squats or pull-ups, lean your phone against something and start. The camera counts out loud, and half ones do not
+count. The video stays on the phone. After the set you choose what your friends see: only the number, a few pictures, or a
+short clip.
+
+A camera can be fooled, for example with an old video. So a count is evidence for your friends and never decides about the
+stake. [More about the counter](docs/camera.md), and how well it counts.
+
 ### What keeps it honest
 
 - **Nobody can take the stake out early.** Not you, not your friends, and not whoever runs the website. The contract has
@@ -70,6 +79,7 @@ example, the contract cannot tell whether a friend is honest.
 | --- | --- |
 | Contract | Works on a local chain. Unit, fuzz and invariant tests. **Not audited** |
 | Web app | Works from start to finish, tested in real browsers against the local chain |
+| Rep counter | Squats and pull-ups, tested with real videos in desktop browsers. Not tried by people on many phones yet |
 | Telegram bot | `/promise`, invitations, and a question to the group after every week. Tested without real Telegram |
 | Public test network (Base Sepolia) | Supported, but there is no public deployment yet |
 | Real money | Not supported, on purpose |
@@ -80,12 +90,13 @@ not linked from anywhere.
 ## How it is built
 
 Next.js 15 (App Router), TypeScript, Solidity with Foundry and OpenZeppelin, viem, Supabase (Postgres and Storage),
-grammY, Tailwind CSS and Zod.
+grammY, MediaPipe, Tailwind CSS and Zod.
 
 ```
 app/            pages and API routes
 contracts/      the stake contract and its tests
 lib/promise/    reading the chain, votes, the worker, the bot
+lib/reps/       the rep counter
 supabase/       tables, access rules, and tests that run inside the database
 tests/unit/     fast tests
 tests/access/   attacks the database with the public key

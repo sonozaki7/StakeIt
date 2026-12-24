@@ -42,6 +42,16 @@ export function failureText(promise: Pick<PromiseView, 'failureKind' | 'failureA
   return `it goes to ${promise.failureAddress}`;
 }
 
+/** The period that new proof counts for. */
+export function currentPeriod({ chain, periodSeconds, periods }: PromiseView): number {
+  return chain ? Math.min(finishedPeriods(chain.now, chain.startedAt, periodSeconds, periods), periods - 1) : 0;
+}
+
+/** All repetitions the owner has shown for one period. */
+export function repsIn(promise: PromiseView, period: number): number {
+  return promise.evidence.reduce((sum, item) => sum + (item.period === period ? item.set?.reps ?? 0 : 0), 0);
+}
+
 /** One line on where the promise stands. */
 export function headline(promise: PromiseView): string {
   const { chain, periodSeconds, periods, ownerName } = promise;

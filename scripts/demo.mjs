@@ -144,6 +144,7 @@ const env = {
   RELAYER_PRIVATE_KEY: WALLET_KEY,
   CRON_SECRET: cronSecret,
 };
+run('Getting the files of the rep counter', 'npm', ['run', '-s', 'pose']);
 const production = process.argv.includes('--build');
 if (production) run('Building the app', 'npx', ['next', 'build'], { env });
 // Only this computer can open it: the demo has a public test wallet and a clock that anyone could move.
@@ -157,7 +158,7 @@ for (let i = 0; !(await open('/')); i++) {
   await sleep(300);
 }
 const none = '00000000-0000-0000-0000-000000000000';
-for (const path of ['/new', `/join/${none}`, `/p/${none}`, `/api/promises/${none}`]) await open(path);
+for (const path of ['/new', `/join/${none}`, `/p/${none}`, `/p/${none}/count`, '/count', `/api/promises/${none}`]) await open(path);
 console.log(`\n  StakeIt is ready: ${baseUrl}\n  Press Ctrl+C to stop.\n`);
 
 // Does what a scheduler does for a hosted copy: deliver votes and pay out.

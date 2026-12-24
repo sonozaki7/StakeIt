@@ -287,3 +287,43 @@ test('only real photos are stored', async ({ request }) => {
   expect(await send({ note: ' ' })).toBe(400);
   expect(await send({ note: 'Read 20 pages' })).toBe(201);
 });
+
+test('a counted set has to be possible, and only fits a promise about an exercise', async ({ request }) => {
+  type Part = string | { name: string; mimeType: string; buffer: Buffer };
+  const send = async (made: Made, multipart: Record<string, Part>, headers: object = made.auth): Promise<number> =>
+    (await request.post(`${made.path}/evidence`, { headers: headers as Record<string, string>, multipart })).status();
+  const lock = async (made: Made): Promise<void> => {
+    await joinAs(request, made, ana);
+    const tx = await lockOnChain(await look(request, made), [ana.address]);
+    expect((await request.post(`${made.path}/lock`, { headers: made.auth, data: { tx } })).status()).toBe(200);
+  };
+
+  for (const more of [{ exercise: 'squat' }, { repsTarget: 5 }, { exercise: 'pushup', repsTarget: 5 }, { exercise: 'squat', repsTarget: 0 }]) {
+    expect((await request.post('/api/promises', { data: { ...promise, ...more } })).status()).toBe(400);
+  }
+
+  // The title cannot say something else than what the camera counts.
+  const squats = await make(request, { title: 'do 500 squats', exercise: 'squat', repsTarget: 20 });
+  expect((await look(request, squats)).title).toBe('do 20 squats every week');
+  await lock(squats);
+
+  const clip = { name: 'set', mimeType: 'video/webm', buffer: Buffer.concat([Buffer.from([0x1a, 0x45, 0xdf, 0xa3]), Buffer.alloc(100)]) };
+  expect(await send(squats, { reps: '10', seconds: '30' }, {})).toBe(403);
+  expect(await send(squats, { reps: '10' })).toBe(400);
+  expect(await send(squats, { reps: '100', seconds: '20' })).toBe(400);
+  expect(await send(squats, { reps: '-5', seconds: '20' })).toBe(400);
+  expect(await send(squats, { reps: '5000', seconds: '3600' })).toBe(400);
+  expect(await send(squats, { reps: 'many', seconds: '20' })).toBe(400);
+  expect(await send(squats, { note: 'look', clip })).toBe(400);
+  expect(await send(squats, { reps: '10', seconds: '30', clip: 'not a file' })).toBe(400);
+  expect(await send(squats, { reps: '10', seconds: '30', clip: { ...clip, buffer: Buffer.from('<script>alert(1)</script>') } })).toBe(415);
+  expect(await send(squats, { reps: '10', seconds: '30', clip: { ...clip, buffer: Buffer.alloc(4 * 1024 * 1024 + 1, 0x1a) } })).toBe(413);
+  expect((await look(request, squats)).evidence).toEqual([]);
+  expect(await send(squats, { reps: '10', seconds: '30', clip })).toBe(201);
+  const [{ set }] = (await look(request, squats)).evidence;
+  expect(set).toMatchObject({ reps: 10, seconds: 30, clipUrl: expect.stringContaining('/progress-photos/') });
+
+  const reading = await make(request);
+  await lock(reading);
+  expect(await send(reading, { reps: '10', seconds: '30' })).toBe(400);
+});
