@@ -1,21 +1,38 @@
 // The rep counter with a fake camera. It plays a real video of two squats, again and again.
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 
-const VIDEO = path.join(__dirname, '../fixtures/video/two-squats.mjpeg');
+/**
+ * The fake camera plays at double speed, which is too fast to follow for a computer without a graphics card. So every
+ * picture is shown twice, and the two squats take 7 seconds.
+ */
+function slowVideo(): string {
+  const video = readFileSync(path.join(__dirname, '../fixtures/video/two-squats.mjpeg'));
+  const starts: number[] = [];
+  for (let at = video.indexOf('ffd8ff', 0, 'hex'); at >= 0; at = video.indexOf('ffd8ff', at + 3, 'hex')) starts.push(at);
+  const pictures = starts.map((start, i) => video.subarray(start, starts[i + 1]));
+  const file = path.join(mkdtempSync(path.join(tmpdir(), 'stakeit-')), 'camera.mjpeg');
+  writeFileSync(file, Buffer.concat(pictures.flatMap((picture) => [picture, picture])));
+  return file;
+}
 
 test.use({
   permissions: ['camera'],
   launchOptions: {
-    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${VIDEO}`],
+    args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-video-capture=${slowVideo()}`],
   },
 });
+
+// Finding joints without a graphics card is slow.
+test.describe.configure({ timeout: 240_000 });
 
 async function countSquats(page: Page, atLeast: number): Promise<number> {
   await page.getByRole('button', { name: 'Turn on the camera' }).click();
   await page.getByRole('button', { name: 'Start in 3 seconds' }).click();
   const reps = page.getByTestId('reps');
-  await expect.poll(async () => Number(await reps.textContent()), { timeout: 60_000 }).toBeGreaterThanOrEqual(atLeast);
+  await expect.poll(async () => Number(await reps.textContent()), { timeout: 100_000 }).toBeGreaterThanOrEqual(atLeast);
   await page.getByRole('button', { name: 'Finish' }).click();
   const title = page.getByRole('heading', { name: /^\d+ squats?$/ });
   await expect(title).toBeVisible();
@@ -27,9 +44,9 @@ test('counts real squats, and nothing leaves the site', async ({ page, baseURL }
   page.on('request', (request) => asked.push(request.url()));
   await page.goto('/count');
   const reps = await countSquats(page, 3);
-  // The fake camera plays the video at double speed: two squats in 3.5 seconds.
+  // Two squats in 7 seconds.
   const seconds = Number((await page.getByText(/^in \d+ seconds?$/).textContent())?.match(/\d+/)?.[0]);
-  expect(reps).toBeLessThanOrEqual(Math.ceil(seconds / 1.75) + 1);
+  expect(reps).toBeLessThanOrEqual(Math.ceil(seconds / 3.5) + 1);
   await expect(page.getByText('This was practice. Nothing was saved or sent.')).toBeVisible();
 
   const elsewhere = asked.filter((url) => !/^(blob|data):/.test(url) && new URL(url).origin !== new URL(baseURL as string).origin);
@@ -68,7 +85,7 @@ test('a phone call that takes the camera away does not lose the set', async ({ p
   await page.goto('/count');
   await page.getByRole('button', { name: 'Turn on the camera' }).click();
   await page.getByRole('button', { name: 'Start in 3 seconds' }).click();
-  await expect.poll(async () => Number(await page.getByTestId('reps').textContent()), { timeout: 60_000 }).toBeGreaterThanOrEqual(1);
+  await expect.poll(async () => Number(await page.getByTestId('reps').textContent()), { timeout: 100_000 }).toBeGreaterThanOrEqual(1);
   await page.locator('video').first().evaluate((video: HTMLVideoElement) => {
     const [track] = (video.srcObject as MediaStream).getVideoTracks();
     track.stop();

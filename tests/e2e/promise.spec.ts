@@ -117,6 +117,31 @@ test('a private link moves a vote to another device, and strangers cannot vote',
   await expect(stranger.getByRole('button', { name: /kept|missed|Lock|Add proof/ })).toHaveCount(0);
 });
 
+test('kept weeks add up on the climb page, and judges see who waits for a vote', async ({ page, browser }) => {
+  await makePromise(page, 'draw every week', 3, 1);
+  const ana = await join(browser, page, 'Ana');
+  await lock(page);
+  await skip(page, 'Skip to the end of week 1');
+
+  await ana.goto('/climb');
+  await ana.getByRole('link', { name: 'Vote' }).click();
+  await vote(ana, 1, true);
+  await skip(page, 'Skip to the end of week 2');
+  await vote(ana, 2, true);
+  await expect(page.getByText('2 weeks in a row. Keep going.')).toBeVisible();
+
+  await page.getByRole('link', { name: 'My climb' }).click();
+  await expect(page.getByRole('heading', { name: '140 m' })).toBeVisible();
+  await expect(page.getByText('190 m to the height of the Eiffel Tower.')).toBeVisible();
+  await expect(page.getByText('First flag (earned)')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'draw every week' })).toBeVisible();
+
+  await ana.goto('/climb');
+  await expect(ana.getByRole('heading', { name: 'Friends I judge' })).toBeVisible();
+  await expect(ana.getByRole('link', { name: 'Vote' })).toHaveCount(0);
+  await expect(ana.getByRole('heading', { name: '0 m' })).toBeVisible();
+});
+
 test.describe('without the worker', () => {
   // Somebody else has the relayer, so nothing is delivered or paid out by itself.
   const holdWorker = (until: 'infinity' | '-infinity'): void => {

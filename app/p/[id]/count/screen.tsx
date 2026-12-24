@@ -3,7 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useObjectUrl } from '@/components/object-url';
 import { RepCamera, SetTitle, type FinishedSet } from '@/components/rep-camera';
+import { storedIds } from '@/lib/owner-storage';
 import { api, fetchPromise } from '@/lib/promise/client';
+import { bestSet } from '@/lib/promise/climb';
 import { currentPeriod, repsIn } from '@/lib/promise/status';
 import { periodName } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
@@ -13,11 +15,15 @@ type Choice = 'number' | 'pictures' | 'clip';
 
 export function CountScreen({ id }: { id: string }): React.ReactElement {
   const [promise, setPromise] = useState<PromiseView | null>(null);
+  const [others, setOthers] = useState<PromiseView[]>([]);
   const [error, setError] = useState('');
   const [set, setSet] = useState<FinishedSet | null>(null);
 
   useEffect(() => {
     fetchPromise(id).then(setPromise, (cause: Error) => setError(cause.message));
+    // A record has to beat the sets of all promises, as on the climb page. Without them it still counts.
+    const ids = storedIds('owner').filter((other) => other !== id);
+    void Promise.all(ids.map((other) => fetchPromise(other).catch(() => null))).then((all) => setOthers(all.filter((one) => one !== null)));
   }, [id]);
 
   const problem =
@@ -45,6 +51,7 @@ export function CountScreen({ id }: { id: string }): React.ReactElement {
         target: promise.repsTarget,
         unit: periodName(promise.periodSeconds),
       }}
+      best={bestSet([promise, ...others], promise.exercise)}
       back={{ href: `/p/${id}`, label: 'Back to the promise' }}
       onFinish={setSet}
     >

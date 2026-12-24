@@ -73,6 +73,7 @@ function Climb({ share }: { share: number }): React.ReactElement {
 export function RepCamera({
   exercise,
   progress,
+  best = 0,
   back,
   aside,
   onFinish,
@@ -81,6 +82,8 @@ export function RepCamera({
   exercise: Exercise;
   /** Repetitions already shown for this week, and the target. */
   progress: { done: number; target: number; unit: string } | null;
+  /** The best set so far. 0 if there is none. */
+  best?: number;
   back: { href: string; label: string };
   aside?: React.ReactNode;
   onFinish: (set: FinishedSet) => void;
@@ -225,7 +228,7 @@ export function RepCamera({
             lastRepAt = now;
             recorder.counted(count);
             setReps(count);
-            say(String(count), soundOn.current);
+            say(best > 0 && count === best + 1 ? `${count}. New best set!` : String(count), soundOn.current);
           } else if (reading.hint !== lastHint || now - hintSaidAt > SAME_HINT_AGAIN_MS) {
             const worthSaying = !['ready', 'counted', 'arms-straight'].includes(reading.hint);
             const said = reading.hint === lastHint && ['go-lower', 'chin-higher'].includes(reading.hint);
@@ -269,7 +272,7 @@ export function RepCamera({
         setError((cause as Error).message);
       }
     },
-    [exercise, onFinish, words]
+    [best, exercise, onFinish, words]
   );
 
   const live = stage === 'waiting' || stage === 'countdown' || stage === 'counting';
@@ -361,7 +364,7 @@ export function RepCamera({
                 </div>
                 <div className="mt-3 flex items-center justify-between gap-4">
                   <p className="text-lg font-semibold">
-                    {HINTS[hint]}
+                    {best > 0 && reps > best ? 'New best set!' : HINTS[hint]}
                     {progress && (
                       <span className="block text-base font-normal">
                         {total} of {progress.target} this {progress.unit}
