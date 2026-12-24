@@ -21,6 +21,15 @@ export async function openCamera(facing: Facing): Promise<MediaStream> {
   }
 }
 
+/** Some computers only pretend to have a graphics card. Their processor is faster at finding joints. */
+function hasGraphicsCard(): boolean {
+  const context = document.createElement('canvas').getContext('webgl2');
+  const names = context?.getExtension('WEBGL_debug_renderer_info');
+  const name = context && String(context.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : context.RENDERER));
+  context?.getExtension('WEBGL_lose_context')?.loseContext();
+  return !!name && !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+}
+
 /**
  * Finds body joints in a picture, on this device. The library and the model come
  * from our own site. Newer versions of the library (1.0 and up) report usage to
@@ -35,7 +44,7 @@ export async function loadPoseFinder(): Promise<{ find: (video: HTMLVideoElement
       runningMode: 'VIDEO',
       numPoses: 1,
     });
-  const finder = await create('GPU').catch(() => create('CPU'));
+  const finder = await (hasGraphicsCard() ? create('GPU').catch(() => create('CPU')) : create('CPU'));
 
   return {
     find: (video, time) => {
