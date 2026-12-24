@@ -26,3 +26,15 @@ export function loadOwnerToken(goalId: string): string | null {
     return null;
   }
 }
+
+/** Every id this browser holds a key for: promises it made, or promises it judges. */
+export function storedIds(kind: 'owner' | 'judge'): string[] {
+  try {
+    const start = `stakeit:${kind}:`;
+    return Object.keys(window.localStorage)
+      .filter((name) => name.startsWith(start))
+      .map((name) => name.slice(start.length));
+  } catch {
+    return [];
+  }
+}

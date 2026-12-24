@@ -19,6 +19,9 @@ export function Shell({ children }: { children: React.ReactNode }): React.ReactE
           StakeIt
         </Link>
         <nav className="flex items-center gap-5 font-medium">
+          <Link href="/climb" className="underline-offset-4 hover:underline">
+            My climb
+          </Link>
           <a href="https://github.com/sonozaki7/StakeIt" className="underline-offset-4 hover:underline">
             GitHub
           </a>

@@ -13,6 +13,7 @@ import {
   privateVotingLink,
 } from '@/lib/promise/client';
 import { explorerTx, IS_DEMO, MAX_FRIENDS } from '@/lib/promise/config';
+import { recordSets, streak } from '@/lib/promise/climb';
 import { currentPeriod, failureText, headline, repsIn, stakeStates, timeLeft } from '@/lib/promise/status';
 import { finishedPeriods, periodName, plural, toContractTerms } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
@@ -118,6 +119,8 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
   const isJudge = !!judge && promise.friends.some((friend) => friend.address.toLowerCase() === judge.address.toLowerCase());
   const unit = periodName(promise.periodSeconds);
   const amount = `${formatEther(BigInt(promise.stakeWei))} test ETH`;
+  const states = stakeStates(promise);
+  const row = streak(states);
 
   const lock = (): Promise<void> =>
     run('lock', async () => {
@@ -147,7 +150,12 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
       </p>
 
       <div className="mt-8">
-        <StakeRow unit={unit} states={stakeStates(promise)} notes={stakeStates(promise).map((_, i) => String(i + 1))} />
+        <StakeRow unit={unit} states={states} notes={states.map((_, i) => String(i + 1))} />
+        {row.now >= 2 && (
+          <p className="mt-3 text-lg font-semibold">
+            {row.now} {unit}s in a row{row.now === row.best && row.now < states.length ? '. Keep going.' : '.'}
+          </p>
+        )}
       </div>
 
       {(error || loadError) && (
@@ -157,7 +165,7 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
       )}
 
       <div className="mt-10 grid gap-10 lg:grid-cols-[1fr_20rem]">
-        <div className="space-y-10">
+        <div className="min-w-0 space-y-10">
           {!promise.chain &&
             (promise.owner ? (
               <InviteAndLock promise={promise} amount={amount} busy={busy} run={run} onLock={lock} />
@@ -283,6 +291,7 @@ function Periods({
   const votingOpen = !chain.settled && (chain.now < chain.votingEndsAt || chain.outcome === 'undecided');
   const canAddProof = !!promise.owner && chain.now < chain.votingEndsAt;
   const proofPeriod = currentPeriod(promise);
+  const records = recordSets(promise);
   const judge = judgeKey && judgeAccount(judgeKey);
 
   const vote = (period: number, kept: boolean): Promise<void> =>
@@ -334,6 +343,9 @@ function Periods({
                 {item.set && promise.exercise && (
                   <p className="text-lg">
                     <b>{repsText(item.set.reps, promise.exercise)}</b> in {secondsText(item.set.seconds)}
+                    {records.has(item.id) && (
+                      <span className="ml-3 rounded-full bg-straw px-3 py-1 text-base font-semibold">New best set</span>
+                    )}
                   </p>
                 )}
                 {item.set?.clipUrl && (

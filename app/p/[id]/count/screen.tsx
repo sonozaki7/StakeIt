@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useObjectUrl } from '@/components/object-url';
 import { RepCamera, SetTitle, type FinishedSet } from '@/components/rep-camera';
 import { api, fetchPromise } from '@/lib/promise/client';
+import { bestSet } from '@/lib/promise/climb';
 import { currentPeriod, repsIn } from '@/lib/promise/status';
 import { periodName } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
@@ -45,6 +46,7 @@ export function CountScreen({ id }: { id: string }): React.ReactElement {
         target: promise.repsTarget,
         unit: periodName(promise.periodSeconds),
       }}
+      best={bestSet([promise], promise.exercise)}
       back={{ href: `/p/${id}`, label: 'Back to the promise' }}
       onFinish={setSet}
     >
