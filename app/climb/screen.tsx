@@ -2,12 +2,12 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
-import { Stake } from '@/components/stakes';
+import { Stake, STATE_WORDS } from '@/components/stakes';
 import { storedIds } from '@/lib/owner-storage';
 import { fetchPromise, judgeAccount, loadJudgeKey } from '@/lib/promise/client';
-import { badgesOf, bestSet, climbOf, votesWaiting, type Climb } from '@/lib/promise/climb';
+import { badgesOf, bestSet, climbOf, streak, votesWaiting, type Climb } from '@/lib/promise/climb';
 import { headline, stakeStates } from '@/lib/promise/status';
-import { plural } from '@/lib/promise/terms';
+import { periodName, plural } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
 import { EXERCISE_NAMES, EXERCISES } from '@/lib/reps/words';
 
@@ -41,6 +41,7 @@ export function ClimbScreen(): React.ReactElement {
       .then(([own, others]) => {
         setJudged(
           others.flatMap((promise) => {
+            if (own.some(({ id }) => id === promise.id)) return []; // Judging yourself is not a favour to a friend.
             const key = loadJudgeKey(promise.id);
             return key ? [{ promise, address: judgeAccount(key).address }] : [];
           })
@@ -66,14 +67,14 @@ export function ClimbScreen(): React.ReactElement {
       </h1>
       <p className="mt-4 max-w-xl text-xl leading-relaxed">
         {climb.metres === 0
-          ? 'Your climb starts with the first week you keep.'
+          ? 'Your climb starts with the first week or day you keep.'
           : `That is ${plural(climb.flags, 'flag')} so far.`}{' '}
         {climb.next && `${(climb.next.metres - climb.metres).toLocaleString('en')} m to the height of ${climb.next.name}.`}
       </p>
       <Mountain climb={climb} />
       <p className="mt-3 text-soft">
         Every day of a kept promise is worth 10 m, so a kept week is 70 m and a full year almost Mount Fuji. A missed week adds
-        nothing, but you never lose height.
+        nothing, and takes nothing away. Practice rounds count for nothing here, badges included.
       </p>
 
       <div className="mt-14 grid gap-14 lg:grid-cols-[1fr_20rem]">
@@ -95,11 +96,7 @@ export function ClimbScreen(): React.ReactElement {
                     {promise.title}
                   </Link>
                   <p className="mt-1 text-soft">{headline(promise)}</p>
-                  <div aria-hidden="true" className="mt-2 flex flex-wrap gap-1">
-                    {stakeStates(promise).map((state, i) => (
-                      <Stake key={i} state={state} className="h-9 w-6" />
-                    ))}
-                  </div>
+                  <Row promise={promise} />
                 </li>
               ))}
             </ul>
@@ -169,6 +166,32 @@ export function ClimbScreen(): React.ReactElement {
   );
 }
 
+/** The flags of one promise, and how many went up in a row. */
+function Row({ promise }: { promise: PromiseView }): React.ReactElement {
+  const states = stakeStates(promise);
+  const unit = periodName(promise.periodSeconds);
+  const { now, best } = streak(states);
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+      <ol className="flex flex-wrap gap-1">
+        {states.map((state, i) => (
+          <li key={i}>
+            <span className="sr-only">
+              {unit} {i + 1}: {STATE_WORDS[state]}
+            </span>
+            <Stake state={state} className="h-9 w-6" />
+          </li>
+        ))}
+      </ol>
+      {best >= 2 && (
+        <p className="font-semibold">
+          {now === best ? `${now} in a row` : `${best} in a row at best${now >= 2 ? `, ${now} now` : ''}`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** The slope from the last place passed to the next one, with the flag where you are now. */
 function Mountain({ climb }: { climb: Climb }): React.ReactElement {
   const from = climb.passed?.metres ?? 0;
@@ -176,9 +199,10 @@ function Mountain({ climb }: { climb: Climb }): React.ReactElement {
   const share = to > from ? (climb.metres - from) / (to - from) : 1;
   const x = 40 + share * 700;
   const y = 250 - 200 * share ** 1.6;
+  const label = climb.next ? `${climb.metres} of ${to} metres` : `${climb.metres} metres, higher than ${climb.passed?.name}`;
   const slope = Array.from({ length: 41 }, (_, i) => `${40 + (i / 40) * 700} ${250 - 200 * (i / 40) ** 1.6}`).join(' L');
   return (
-    <svg viewBox="0 0 800 270" className="mt-8 w-full" role="img" aria-label={`${climb.metres} of ${to} metres`}>
+    <svg viewBox="0 -30 800 300" className="mt-8 w-full" role="img" aria-label={label}>
       <path d={`M0 270 L0 250 L${slope} L770 105 L800 150 L800 270 Z`} fill="#F6D86B" />
       <path d={`M0 250 L${slope}`} fill="none" stroke="#231F20" strokeWidth="5" strokeLinecap="round" opacity="0.2" />
       <g transform={`translate(${x} ${y})`}>

@@ -153,7 +153,7 @@ export function PromiseScreen({ id }: { id: string }): React.ReactElement {
         <StakeRow unit={unit} states={states} notes={states.map((_, i) => String(i + 1))} />
         {row.now >= 2 && (
           <p className="mt-3 text-lg font-semibold">
-            {row.now} {unit}s in a row{row.now === row.best && row.now < states.length ? '. Keep going.' : '.'}
+            {row.now} {unit}s in a row{row.now === row.best && states.some((state) => state === 'now' || state === 'ahead') ? '. Keep going.' : '.'}
           </p>
         )}
       </div>
@@ -344,7 +344,7 @@ function Periods({
                   <p className="text-lg">
                     <b>{repsText(item.set.reps, promise.exercise)}</b> in {secondsText(item.set.seconds)}
                     {records.has(item.id) && (
-                      <span className="ml-3 rounded-full bg-straw px-3 py-1 text-base font-semibold">New best set</span>
+                      <span className="ml-3 rounded-full bg-straw px-3 py-1 text-base font-semibold">New best in this promise</span>
                     )}
                   </p>
                 )}

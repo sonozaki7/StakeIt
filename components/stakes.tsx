@@ -1,6 +1,6 @@
 export type StakeState = 'kept' | 'missed' | 'open' | 'now' | 'ahead';
 
-const WORDS: Record<StakeState, string> = {
+export const STATE_WORDS: Record<StakeState, string> = {
   kept: 'kept',
   missed: 'missed',
   open: 'waiting for the judges',
@@ -55,7 +55,7 @@ export function StakeRow({
       {states.map((state, i) => (
         <li key={i} className="border-b-4 border-ink text-center">
           <span className="sr-only">
-            {unit} {i + 1}: {WORDS[state]}
+            {unit} {i + 1}: {STATE_WORDS[state]}
           </span>
           <span aria-hidden="true" className="block text-xs font-semibold text-soft">
             {notes?.[i] || '\u00a0'}
