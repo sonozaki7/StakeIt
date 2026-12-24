@@ -5,30 +5,37 @@ import { accountCode, fetchWork, ownsAccount, workByDay, type GithubGoal, type W
 import { plural } from '@/lib/promise/terms';
 import type { PromiseView } from '@/lib/promise/types';
 
-const AGAIN_MS = 5 * 60_000;
+/** GitHub answers 60 questions an hour for everybody behind one internet address, so an open page asks rarely. */
+const AGAIN_MS = 15 * 60_000;
 /** The clock of a demo chain can be ahead by weeks. */
 const CLOCK_SLACK = 600;
 const SHOWN = 5;
 
-/** Asks GitHub now and every five minutes. */
-function useGithub<T>(load: () => Promise<T>, key: string | null): { data: T | null; error: string } {
+/** Asks GitHub now and then again every 15 minutes, until the answer is final. */
+function useGithub<T>(load: () => Promise<T>, key: string | null, isFinal: (data: T) => boolean = () => false): { data: T | null; error: string } {
   const [state, setState] = useState<{ data: T | null; error: string }>({ data: null, error: '' });
   useEffect(() => {
+    setState({ data: null, error: '' });
     if (key === null) return;
-    let gone = false;
-    const run = (): void => {
-      load().then(
-        (data) => !gone && setState({ data, error: '' }),
-        (cause: Error) => !gone && setState((before) => ({ ...before, error: cause.message }))
-      );
+    let newest = 0;
+    const run = async (): Promise<void> => {
+      const mine = ++newest;
+      try {
+        const data = await load();
+        if (mine !== newest) return; // The page was closed, or a later answer is on its way.
+        setState({ data, error: '' });
+        if (isFinal(data)) clearInterval(timer);
+      } catch (cause) {
+        if (mine === newest) setState((before) => ({ ...before, error: (cause as Error).message }));
+      }
     };
-    run();
-    const timer = setInterval(() => document.visibilityState === 'visible' && run(), AGAIN_MS);
+    const timer = setInterval(() => document.visibilityState === 'visible' && void run(), AGAIN_MS);
+    void run();
     return () => {
-      gone = true;
+      newest = -1;
       clearInterval(timer);
     };
-    // "key" stands for everything that "load" uses.
+    // "key" stands for everything that "load" uses, and "isFinal" never changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   return state;
@@ -44,18 +51,23 @@ export function useGithubWork({ github, chain }: PromiseView): GithubState {
 /** Whose account it is, and whether the owner has shown that. */
 export function GithubAccount({ promise }: { promise: PromiseView }): React.ReactElement | null {
   const { github, goalHash, ownerName, owner } = promise;
-  const { data: shown } = useGithub(() => ownsAccount((github as GithubGoal).name, goalHash), github && `${github.name} ${goalHash}`);
+  const { data: shown, error } = useGithub(
+    () => ownsAccount((github as GithubGoal).name, goalHash),
+    github && `${github.name} ${goalHash}`,
+    (found) => found
+  );
   if (!github) return null;
   return (
     <div className="mt-6 max-w-xl">
-      <p className="text-lg">
+      <p className="break-words text-lg">
         <a className="font-semibold underline" href={`https://github.com/${github.name}`} target="_blank" rel="noreferrer">
           {github.name} on GitHub
         </a>
         {shown === true && ` belongs to ${ownerName}. A gist on that account shows it.`}
         {shown === false && ` has not been shown to belong to ${ownerName} yet.`}
+        {shown === null && error && ` may or may not belong to ${ownerName}. ${error}`}
       </p>
-      {owner && shown === false && (
+      {owner && !shown && (shown === false || error) && (
         <p className="mt-2 break-words text-soft">
           To show that it is yours, make a{' '}
           <a className="underline" href="https://gist.github.com" target="_blank" rel="noreferrer">
@@ -114,11 +126,18 @@ export function GithubPeriod({
 
   return (
     <div className="mt-4">
-      <p className="text-4xl font-extrabold tracking-tight">
-        {worked} <span className="text-xl font-semibold tracking-normal">of {plural(github.days, 'day')} with public work</span>
-      </p>
+      {days.length === 1 ? (
+        <p className="text-xl font-semibold">{worked ? 'There was public work.' : 'No public work so far.'}</p>
+      ) : (
+        <p className="text-4xl font-extrabold tracking-tight">
+          {worked}{' '}
+          <span className="text-xl font-semibold tracking-normal">
+            {worked > github.days ? `days with public work, ${github.days} promised` : `of ${plural(github.days, 'day')} with public work`}
+          </span>
+        </p>
+      )}
       {days.length > 1 && (
-        <ol className="mt-3 flex gap-1.5">
+        <ol className="mt-3 flex flex-wrap gap-1.5">
           {days.map((day, i) => (
             <li
               key={i}

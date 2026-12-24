@@ -15,8 +15,8 @@ them: it **shows** what you did, and it never decides about the stake by itself.
 Promise to push code on some days of every week, and name your GitHub account. Under every week, your friends see on which
 days there was public work, with links to look at it.
 
-**Nobody has to trust StakeIt for this.** The browser of whoever opens the page asks GitHub directly. There is no key, no
-login and no copy on our server. The account and the number of days are part of the promise, which is locked in on the
+**The StakeIt server has no part in this.** The browser of whoever opens the page asks GitHub directly. There is no key, no
+login and no copy on our server. You do trust the code of the page, as everywhere in StakeIt. The account and the number of days are part of the promise, which is locked in on the
 chain.
 
 - **What counts:** a push, a new branch, or a new pull request in a public repository.
@@ -36,7 +36,7 @@ What it cannot tell:
 
 GitHub sees the internet address of everybody who opens such a promise, as with any visit to GitHub. It is not told which
 promise it is. Without a login GitHub answers 60 questions an hour for each internet address, and opening a promise takes
-two to four.
+two to four. An open page asks again every 15 minutes.
 
 ## Next: proof from other apps
 
@@ -55,7 +55,8 @@ We looked at two ways:
 The simulated proofs of the first prototype are gone, and there will be no button until a real one works.
 
 Not every app allows this. Strava's terms do not let other people see your data through its API, and Duolingo and LeetCode
-do not allow automated reading. Apple Health and Health Connect need an app from a store.
+do not allow automated reading. Apple Health and Health Connect only talk to apps on the
+phone, not to a website.
 
 ## Could a proof ever decide by itself?
 

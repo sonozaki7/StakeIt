@@ -68,7 +68,7 @@ function readEvent(event: unknown): Work | null {
   const page = `https://github.com/${repo}`;
   if (event.type === 'PushEvent') {
     const [before, head] = [String(payload.before), String(payload.head)];
-    if (!COMMIT.test(head)) return null;
+    if (!COMMIT.test(head) || /^0+$/.test(head)) return null; // Only zeros: a branch was deleted.
     const url = COMMIT.test(before) && !/^0+$/.test(before) ? `${page}/compare/${before}...${head}` : `${page}/commit/${head}`;
     return { time, repo, what: 'Pushed to', url };
   }

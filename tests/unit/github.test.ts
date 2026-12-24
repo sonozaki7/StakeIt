@@ -61,6 +61,7 @@ describe('public work', () => {
     github([[
       null, 7, {}, { type: 'PushEvent' },
       push(NOW, { head: 'javascript:alert(1)' }),
+      push(NOW, { head: '0'.repeat(40) }),
       event('PushEvent', { before: OLD, head: NEW }, NOW, 'mina/book/../../evil'),
       { ...push(), created_at: 'yesterday' },
       event('PullRequestEvent', { action: 'opened', number: '7/../..' }),

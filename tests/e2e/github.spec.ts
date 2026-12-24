@@ -7,6 +7,7 @@ const [OLD, NEW] = ['a'.repeat(40), 'b'.repeat(40)];
 test('friends see public work straight from GitHub, and still decide themselves', async ({ page, context, browser, request }) => {
   let id = '';
   let gist = '';
+  let busy = true;
   const asked: string[] = [];
   const playGithub = (on: BrowserContext): Promise<unknown> =>
     on.route('https://api.github.com/**', async (route) => {
@@ -17,6 +18,7 @@ test('friends see public work straight from GitHub, and still decide themselves'
         route.fulfill({ status, json, headers: { 'access-control-allow-origin': '*' } });
       if (pathname === '/users/nobody') return answer({}, 404);
       if (pathname === '/users/mina-codes') return answer({ login: 'Mina-Codes' });
+      if (pathname === '/users/Mina-Codes/gists' && busy) return answer({}, 403);
       if (pathname === '/users/Mina-Codes/gists') return answer(gist ? [{ description: gist }] : []);
       if (pathname !== '/users/Mina-Codes/events/public') return answer({}, 500);
       const { promise } = await (await request.get(`/api/promises/${id}`)).json();
@@ -44,9 +46,14 @@ test('friends see public work straight from GitHub, and still decide themselves'
   await expect(page.getByRole('heading', { name: 'push code on 3 days every week, as Mina-Codes on GitHub' })).toBeVisible();
   id = page.url().split('/').pop() as string;
 
-  // The owner shows whose account it is.
+  // The owner shows whose account it is. The code is there even when GitHub does not answer.
+  const code = page.getByText(/^stakeit-[\da-f]{12}$/);
+  await expect(page.getByText('may or may not belong to Mina. GitHub wants a break.')).toBeVisible();
+  await expect(code).toBeVisible();
+  busy = false;
+  await page.reload();
   await expect(page.getByText('has not been shown to belong to Mina yet')).toBeVisible();
-  gist = (await page.getByText(/^stakeit-[\da-f]{12}$/).textContent()) as string;
+  gist = (await code.textContent()) as string;
 
   const friend = await browser.newContext();
   await playGithub(friend);

@@ -62,8 +62,8 @@ stake. [More about the counter](docs/camera.md), and how well it counts.
 
 ### GitHub can vouch for your code
 
-Promise to push code on some days of every week. Every friend's browser asks GitHub directly which days had public work, so
-nobody has to trust this website for it. It needs no key and no login.
+Promise to push code on some days of every week. Every friend's browser asks GitHub directly which days had public work. Our
+server has no part in it, and it needs no key and no login.
 
 Friends still decide, because a push can be empty. [More about proof](docs/proof.md), and which kinds come next.
 
@@ -94,7 +94,7 @@ example, the contract cannot tell whether a friend is honest.
 | Contract | Works on a local chain. Unit, fuzz and invariant tests. **Not audited** |
 | Web app | Works from start to finish, tested in real browsers against the local chain |
 | Rep counter | Squats and pull-ups, tested with real videos in desktop browsers. Not tried by people on many phones yet |
-| Work on GitHub | Pushes, branches and pull requests in public repositories. Tested with a stand-in for GitHub, and the reading part with the real one |
+| Work on GitHub | Pushes, branches and pull requests in public repositories. Tested with a stand-in for GitHub, and the reading part by hand with the real one |
 | Telegram bot | `/promise`, invitations, and a question to the group after every week. Tested without real Telegram |
 | Public test network (Base Sepolia) | Supported, but there is no public deployment yet |
 | Real money | Not supported, on purpose |
