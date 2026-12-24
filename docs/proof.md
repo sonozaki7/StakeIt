@@ -36,7 +36,7 @@ What it cannot tell:
 
 GitHub sees the internet address of everybody who opens such a promise, as with any visit to GitHub. It is not told which
 promise it is. Without a login GitHub answers 60 questions an hour for each internet address, and opening a promise takes
-two to four. An open page asks again every 15 minutes.
+two to six. An open page asks again every 15 minutes.
 
 ## Next: proof from other apps
 

@@ -127,6 +127,16 @@ describe('whose account it is', () => {
     expect(await ownsAccount('mina', hash)).toBe(false);
   });
 
+  it('is also found behind 100 newer gists, and the search ends', async () => {
+    const others = Array.from({ length: 100 }, () => ({ description: 'notes' }));
+    const seen = github([others, [{ description: 'stakeit-1234567890ab' }]]);
+    expect(await ownsAccount('mina', hash)).toBe(true);
+    expect(seen.asked).toHaveLength(2);
+    const busy = github([others, others, others, others]);
+    expect(await ownsAccount('mina', hash)).toBe(false);
+    expect(busy.asked).toHaveLength(3);
+  });
+
   it('uses the spelling of GitHub, and does not depend on GitHub', async () => {
     vi.stubGlobal('fetch', async () => new Response('{"login":"Mina"}'));
     expect(await findAccount('mina')).toBe('Mina');

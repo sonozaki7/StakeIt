@@ -9,7 +9,7 @@ import { periodName, plural } from './promise/terms';
 
 const API = 'https://api.github.com';
 const DAY = 86_400;
-/** What GitHub shows at most: 3 pages of 100, from the last 30 days. */
+/** Of events, GitHub shows at most 3 pages of 100, from the last 30 days. */
 const PER_PAGE = 100;
 const PAGES = 3;
 export const GITHUB_KEEPS_SECONDS = 30 * DAY;
@@ -132,11 +132,15 @@ export async function findAccount(name: string): Promise<string> {
   return isObject(body) && typeof body.login === 'string' && GITHUB_NAME.test(body.login) ? body.login : name;
 }
 
-/** True if the owner put the code of this promise in a public gist of the account. */
+/** True if the owner put the code of this promise in one of the 300 newest public gists of the account. */
 export async function ownsAccount(name: string, goalHash: string): Promise<boolean> {
   const code = accountCode(goalHash);
-  const gists = await ask(`/users/${encodeURIComponent(name)}/gists?per_page=${PER_PAGE}`);
-  return gists.some((gist) => isObject(gist) && typeof gist.description === 'string' && gist.description.includes(code));
+  for (let page = 1; page <= PAGES; page++) {
+    const gists = await ask(`/users/${encodeURIComponent(name)}/gists?per_page=${PER_PAGE}&page=${page}`);
+    if (gists.some((gist) => isObject(gist) && typeof gist.description === 'string' && gist.description.includes(code))) return true;
+    if (gists.length < PER_PAGE) break;
+  }
+  return false;
 }
 
 /** The work of one period, split into days of 24 hours from the moment the period starts. */
